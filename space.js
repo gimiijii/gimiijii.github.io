@@ -555,6 +555,7 @@
       S.data.folders.forEach(function (f, fi) {
         if (!f.items.length && !opened) return;
         var sec = el("section", "folder");
+        sec.dataset.index = String(fi);
         if (f.name || canEdit) {
           var fhead = el("div", "folder-head");
           var h = el("h2", null, f.name || (canEdit ? "이름 없는 폴더" : ""));
@@ -562,15 +563,15 @@
           fhead.appendChild(h);
           if (canEdit) {
             var acts = el("div", "folder-acts");
-            // 폴더 순서 바꾸기: 한 칸 앞으로 / 한 칸 뒤로. 누르면 바로 저장됩니다.
+            // 폴더 순서 바꾸기: 손잡이를 잡고 원하는 자리로 끌어다 놓습니다. (키보드는 방향키)
             if (S.data.folders.length > 1) {
-              var before = btn("←", "btn ghost small", function () { moveFolder(fi, -1); });
-              before.setAttribute("aria-label", "이 폴더를 앞으로 옮기기"); before.title = "앞으로 옮기기";
-              before.disabled = S.busy || fi === 0;
-              var after = btn("→", "btn ghost small", function () { moveFolder(fi, 1); });
-              after.setAttribute("aria-label", "이 폴더를 뒤로 옮기기"); after.title = "뒤로 옮기기";
-              after.disabled = S.busy || fi === S.data.folders.length - 1;
-              acts.appendChild(before); acts.appendChild(after);
+              var grip = btn("", "grip", null);
+              grip.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="3.5" r="1.4"/><circle cx="11" cy="3.5" r="1.4"/><circle cx="5" cy="8" r="1.4"/><circle cx="11" cy="8" r="1.4"/><circle cx="5" cy="12.5" r="1.4"/><circle cx="11" cy="12.5" r="1.4"/></svg>';
+              grip.setAttribute("aria-label", "끌어서 폴더 순서 바꾸기 (방향키로도 옮길 수 있습니다)");
+              grip.title = "끌어서 순서 바꾸기";
+              grip.disabled = S.busy;
+              makeDraggable(grip, sec, grid, fi);
+              acts.appendChild(grip);
             }
             var fedit = btn("수정", "btn ghost small", function () { startFolder(fi, false); });
             fedit.disabled = S.busy;
@@ -624,6 +625,71 @@
       }));
       root.appendChild(pwFoot);
     }
+  }
+
+  // 폴더 카드를 끌어서 옮기기. 마우스와 손가락 모두 같은 방식으로 동작합니다.
+  // 끄는 동안 카드가 자리를 바꿔 보이고, 놓는 순간 한 번만 저장합니다.
+  function makeDraggable(grip, card, grid, index) {
+    var dragging = false;
+    function onMove(ev) {
+      if (!dragging) return;
+      ev.preventDefault();
+      var under = document.elementFromPoint(ev.clientX, ev.clientY);
+      var over = under && under.closest ? under.closest(".folder") : null;
+      if (over && over !== card && over.parentNode === grid) {
+        // 끌고 있는 카드는 그대로 두고 그 사이의 다른 카드들을 반대편으로 넘깁니다.
+        // (끄는 카드를 직접 옮기면 브라우저가 잡고 있던 손가락·마우스를 놓쳐 버립니다.)
+        var cardFirst = card.compareDocumentPosition(over) & Node.DOCUMENT_POSITION_FOLLOWING;
+        var moving = [], n;
+        if (cardFirst) {
+          for (n = card.nextSibling; n; n = n.nextSibling) { moving.push(n); if (n === over) break; }
+          moving.forEach(function (m) { grid.insertBefore(m, card); });
+        } else {
+          for (n = over; n && n !== card; n = n.nextSibling) moving.push(n);
+          var ref = card.nextSibling;
+          moving.forEach(function (m) { grid.insertBefore(m, ref); });
+        }
+      }
+      // 화면 위아래 끝에 닿으면 조금씩 스크롤합니다.
+      if (ev.clientY < 70) window.scrollBy(0, -14);
+      else if (ev.clientY > window.innerHeight - 70) window.scrollBy(0, 14);
+    }
+    function onUp() {
+      if (!dragging) return;
+      dragging = false;
+      document.removeEventListener("pointermove", onMove);
+      document.removeEventListener("pointerup", onUp);
+      document.removeEventListener("pointercancel", onUp);
+      card.classList.remove("dragging"); grid.classList.remove("sorting");
+      var order = Array.prototype.map.call(grid.children, function (c) { return Number(c.dataset.index); });
+      saveOrder(order);
+    }
+    grip.addEventListener("pointerdown", function (ev) {
+      if (S.busy || dragging || (ev.button !== undefined && ev.button !== 0)) return;
+      ev.preventDefault();
+      dragging = true;
+      card.classList.add("dragging"); grid.classList.add("sorting");
+      try { grip.setPointerCapture(ev.pointerId); } catch (e) {}
+      document.addEventListener("pointermove", onMove, { passive: false });
+      document.addEventListener("pointerup", onUp);
+      document.addEventListener("pointercancel", onUp);
+    });
+    grip.addEventListener("keydown", function (ev) {
+      if (ev.key === "ArrowLeft" || ev.key === "ArrowUp") { ev.preventDefault(); moveFolder(index, -1); }
+      else if (ev.key === "ArrowRight" || ev.key === "ArrowDown") { ev.preventDefault(); moveFolder(index, 1); }
+    });
+  }
+  // order: 화면에 놓인 순서대로 적은 원래 폴더 번호들.
+  async function saveOrder(order) {
+    var same = order.every(function (n, i) { return n === i; });
+    if (same || order.length !== S.data.folders.length || S.busy) { if (!same) showView(); return; }
+    var data = clone(S.data);
+    data.folders = order.map(function (n) { return data.folders[n]; });
+    S.busy = true; S.note = "순서를 저장하는 중입니다."; S.noteKind = "";
+    var prev = S.data; S.data = data; showView();   // 놓은 자리 그대로 보여 주고 저장합니다.
+    try { await B.save(data); S.note = "폴더 순서를 바꿨습니다."; S.noteKind = "ok"; }
+    catch (e) { S.data = prev; S.note = explain(e); S.noteKind = "error"; }
+    S.busy = false; showView();
   }
 
   // 폴더를 한 칸 앞(-1)이나 뒤(+1)로 옮기고 바로 저장합니다.
