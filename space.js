@@ -245,6 +245,13 @@
     writeStore("session", "ezsci-gh", { k: toB64(raw), g: token || "" });
     if (token) writeStore("local", "ezsci-gh-token", await sealJson({ g: token }, key));
   }
+  // 비밀번호가 맞으면 실제 열쇠를 돌려주고, 틀리면 null.
+  async function unwrapMaster(auth, password) {
+    try {
+      var d = await derive(password, fromB64(auth.salt), auth.iter);
+      return fromB64((await openJson(auth.wrap, await importKey(d.raw))).k);
+    } catch (e) { return null; }
+  }
   function tokenHelp() {
     return "깃허브에서 만든 토큰(github_pat_...)을 붙여 넣습니다. 이 기기에는 비밀번호로 암호화해서 보관합니다.";
   }
@@ -309,34 +316,62 @@
           say("정하는 중입니다.");
           var salt = crypto.getRandomValues(new Uint8Array(16));
           var d = await derive(a.value, salt, ITER);
-          var key = await importKey(d.raw);
-          var record = { salt: toB64(salt), iter: ITER, check: await sealJson({ ok: true }, key) };
+          // 내용을 잠그는 실제 열쇠는 따로 만들고, 비밀번호로는 그 열쇠만 감쌉니다.
+          // 그래서 비밀번호를 바꿔도 저장된 글과 파일은 다시 암호화할 필요가 없습니다.
+          var master = crypto.getRandomValues(new Uint8Array(32));
+          var key = await importKey(master);
+          var record = { salt: toB64(salt), iter: ITER, wrap: await sealJson({ k: toB64(master) }, await importKey(d.raw)) };
           try { await ghWrite("data/auth.json", toB64(utf8(JSON.stringify(record))), null, token); }
           catch (e) {
             return say(e.message === "token" ? "토큰이 맞지 않거나 이 저장소에 쓸 권한이 없습니다. 토큰을 다시 확인해 주세요."
               : e.message === "conflict" ? "이미 비밀번호가 정해져 있습니다. 새로고침해 주세요." : "저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요.", "error");
           }
-          A.key = key; A.gh = token; await rememberGh(d.raw, token, key);
+          A.key = key; A.gh = token; await rememberGh(master, token, key);
           S.note = "비밀번호를 정했습니다."; S.noteKind = "ok";
           done(); return true;
         }
         if (!a.value) return say("비밀번호를 입력해 주세요.", "error");
         say("여는 중입니다.");
-        var dd = await derive(a.value, fromB64(auth.salt), auth.iter);
-        var k = await importKey(dd.raw);
-        try { await openJson(auth.check, k); } catch (e) { return say("비밀번호가 맞지 않습니다.", "error"); }
+        var opened = await unwrapMaster(auth, a.value);
+        if (!opened) return say("비밀번호가 맞지 않습니다.", "error");
+        var k = await importKey(opened);
         var useToken = "";
         if (hasLocal) {
           try { useToken = (await openJson(readStore("local", "ezsci-gh-token"), k)).g || ""; } catch (e) { useToken = ""; }
-          writeStore("session", "ezsci-gh", { k: toB64(dd.raw), g: useToken });
+          writeStore("session", "ezsci-gh", { k: toB64(opened), g: useToken });
         } else {
           if (token) {
             try { await ghCheckToken(token); useToken = token; }
             catch (e) { return say("토큰이 맞지 않습니다. 다시 확인하거나 비워 두고 열어 주세요.", "error"); }
           }
-          await rememberGh(dd.raw, useToken, k);
+          await rememberGh(opened, useToken, k);
         }
         A.key = k; A.gh = useToken || null;
+        done(); return true;
+      });
+    },
+
+    // 비밀번호 바꾸기: 실제 열쇠를 새 비밀번호로 다시 감싸기만 합니다.
+    passwordForm: function (done, onCancel) {
+      var f = gateShell("비밀번호 바꾸기", "지금 비밀번호를 확인한 뒤 새 비밀번호로 바꿉니다. 저장된 글과 파일은 그대로 남습니다.");
+      var cur = input("password", nid("pw")), a = input("password", nid("pw")), b = input("password", nid("pw"));
+      f.body.appendChild(field("지금 비밀번호", cur));
+      f.body.appendChild(field("새 비밀번호", a, MIN_LEN + "자 이상. 잊어버리면 내용을 되찾을 수 없습니다."));
+      f.body.appendChild(field("새 비밀번호 한 번 더", b));
+      f.finish("바꾸기", onCancel, async function (say) {
+        if (!cur.value) return say("지금 비밀번호를 입력해 주세요.", "error");
+        if (a.value.length < MIN_LEN) return say("새 비밀번호를 " + MIN_LEN + "자 이상으로 정해 주세요.", "error");
+        if (a.value !== b.value) return say("새 비밀번호 두 개가 서로 다릅니다.", "error");
+        say("바꾸는 중입니다.");
+        var found = await ghReadText("data/auth.json");
+        if (!found) return say("비밀번호 정보를 찾지 못했습니다. 새로고침해 주세요.", "error");
+        var master = await unwrapMaster(JSON.parse(found.text), cur.value);
+        if (!master) return say("지금 비밀번호가 맞지 않습니다.", "error");
+        var salt = crypto.getRandomValues(new Uint8Array(16));
+        var d = await derive(a.value, salt, ITER);
+        var record = { salt: toB64(salt), iter: ITER, wrap: await sealJson({ k: toB64(master) }, await importKey(d.raw)) };
+        try { await ghWrite("data/auth.json", toB64(utf8(JSON.stringify(record))), found.sha); }
+        catch (e) { return say(explain(e), "error"); }
         done(); return true;
       });
     },
@@ -528,6 +563,14 @@
       });
     }
 
+    if (LOCKED && canEdit) {
+      var pwFoot = el("div", "admin-entry");
+      pwFoot.appendChild(btn("비밀번호 바꾸기", "btn ghost small", function () {
+        GHS.passwordForm(function () { S.note = "비밀번호를 바꿨습니다. 다음부터 새 비밀번호로 여세요."; S.noteKind = "ok"; showView(); },
+                         function () { S.note = ""; showView(); });
+      }));
+      root.appendChild(pwFoot);
+    }
     if (!canEdit && !LOCKED && B.ready()) {
       var foot = el("div", "admin-entry");
       foot.appendChild(btn("관리", "btn ghost small", function () {
