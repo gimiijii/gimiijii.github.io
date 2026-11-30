@@ -18,6 +18,7 @@
   var ITER = 400000;
   var MIN_LEN = 12;
   var MAX_FILE = 10 * 1024 * 1024;
+  var MAX_FILES = 5;   // 글 하나에 붙일 수 있는 파일 수
 
   var A = { key: null, token: null, gh: null };   // key: 암호화 열쇠, token: Apps Script 확인값, gh: 깃허브 토큰
   var S = { data: null, draft: null, busy: false, note: "", noteKind: "", newFiles: [], sha: null };
@@ -114,14 +115,16 @@
         return {
           name: String((f && f.name) || ""),
           items: (Array.isArray(f && f.items) ? f.items : []).map(function (it) {
-            var file = null;
-            if (it && it.file && it.file.id) {
-              file = { id: String(it.file.id), name: String(it.file.name || "파일"), size: Number(it.file.size) || 0, type: String(it.file.type || "") };
-              if (it.file.iv) file.iv = String(it.file.iv);
-              if (it.file.url) file.url = String(it.file.url);
-            }
+            // 예전에 저장한 글은 파일이 하나(file)였습니다. 지금은 여러 개(files)입니다.
+            var src = Array.isArray(it && it.files) ? it.files : (it && it.file ? [it.file] : []);
+            var files = src.filter(function (x) { return x && x.id; }).slice(0, MAX_FILES).map(function (x) {
+              var file = { id: String(x.id), name: String(x.name || "파일"), size: Number(x.size) || 0, type: String(x.type || "") };
+              if (x.iv) file.iv = String(x.iv);
+              if (x.url) file.url = String(x.url);
+              return file;
+            });
             return { title: String((it && it.title) || ""), url: String((it && it.url) || ""),
-                     body: String((it && (it.body || it.note)) || ""), file: file };
+                     body: String((it && (it.body || it.note)) || ""), files: files };
           })
         };
       })
@@ -129,7 +132,7 @@
   }
   function fileIds(d) {
     var ids = [];
-    d.folders.forEach(function (f) { f.items.forEach(function (it) { if (it.file) ids.push(it.file.id); }); });
+    d.folders.forEach(function (f) { f.items.forEach(function (it) { (it.files || []).forEach(function (x) { ids.push(x.id); }); }); });
     return ids;
   }
   function countItems(d) { return d.folders.reduce(function (n, f) { return n + f.items.length; }, 0); }
@@ -519,7 +522,8 @@
     if (canEdit) {
       var pick = document.createElement("input");
       pick.type = "file"; pick.id = nid("upload"); pick.hidden = true;
-      pick.addEventListener("change", function () { if (pick.files && pick.files[0]) quickUpload(pick.files[0]); });
+      pick.multiple = true;
+      pick.addEventListener("change", function () { if (pick.files && pick.files.length) quickUpload(Array.prototype.slice.call(pick.files)); });
       var writeBtn = btn("글쓰기", "btn", function () { startEdit(true); });
       var upBtn = btn("파일 올리기", "btn ghost", function () { pick.click(); });
       var editBtn = btn("고치기", "btn ghost", function () { startEdit(false); });
@@ -557,7 +561,7 @@
           var url = safeUrl(it.url);
           var head = el(url ? "a" : "div", "item-title");
           if (url) { head.href = url; head.target = "_blank"; head.rel = "noopener noreferrer"; }
-          head.appendChild(el("strong", null, it.title || url || (it.file && it.file.name) || "제목 없음"));
+          head.appendChild(el("strong", null, it.title || url || (it.files[0] && it.files[0].name) || "제목 없음"));
           li.appendChild(head);
           if (it.body) {
             var bodyEl = el("p", "item-body", it.body);
@@ -572,7 +576,11 @@
               li.appendChild(more);
             }
           }
-          if (it.file) li.appendChild(fileChip(it.file));
+          if (it.files.length) {
+            var chips = el("div", "file-list");
+            it.files.forEach(function (x) { chips.appendChild(fileChip(x)); });
+            li.appendChild(chips);
+          }
           ul.appendChild(li);
         });
         sec.appendChild(ul);
@@ -595,7 +603,7 @@
     S.note = ""; S.draft = clone(S.data); S.newFiles = []; S.focusNew = false;
     if (withNew) {
       if (!S.draft.folders.length) S.draft.folders.push({ name: FIRST_FOLDER, items: [] });
-      S.draft.folders[0].items.unshift({ title: "", url: "", body: "", file: null });
+      S.draft.folders[0].items.unshift({ title: "", url: "", body: "", files: [] });
       S.focusNew = true;
     }
     showEdit();
@@ -634,18 +642,23 @@
         n.addEventListener("input", function () { it.body = n.value; });
         row.appendChild(t); row.appendChild(u); row.appendChild(n);
 
+        // 첨부파일: 글 하나에 최대 MAX_FILES 개
+        var attached = el("div", "edit-files");
+        it.files.forEach(function (x, xi) {
+          var line = el("div", "edit-file");
+          line.appendChild(el("span", "file-chip static", x.name + (x.size ? " · " + sizeText(x.size) : "")));
+          line.appendChild(btn("떼기", "btn ghost", function () { it.files.splice(xi, 1); showEdit(); }));
+          attached.appendChild(line);
+        });
+        if (it.files.length) row.appendChild(attached);
+
         var tools = el("div", "edit-tools");
-        if (it.file) {
-          tools.appendChild(el("span", "file-chip static", it.file.name + (it.file.size ? " · " + sizeText(it.file.size) : "")));
-          tools.appendChild(btn("파일 떼기", "btn ghost", function () { it.file = null; showEdit(); }));
-        } else {
-          var pick = document.createElement("input");
-          pick.type = "file"; pick.id = nid("file"); pick.hidden = true;
-          var pickBtn = btn("파일 첨부", "btn ghost", function () { pick.click(); });
-          pickBtn.disabled = S.busy;
-          pick.addEventListener("change", function () { if (pick.files && pick.files[0]) attach(it, pick.files[0]); });
-          tools.appendChild(pick); tools.appendChild(pickBtn);
-        }
+        var pick = document.createElement("input");
+        pick.type = "file"; pick.id = nid("file"); pick.hidden = true; pick.multiple = true;
+        var pickBtn = btn("파일 첨부 (" + it.files.length + "/" + MAX_FILES + ")", "btn ghost", function () { pick.click(); });
+        pickBtn.disabled = S.busy || it.files.length >= MAX_FILES;
+        pick.addEventListener("change", function () { if (pick.files && pick.files.length) attach(it, Array.prototype.slice.call(pick.files)); });
+        tools.appendChild(pick); tools.appendChild(pickBtn);
         tools.appendChild(btn("지우기", "btn ghost danger", function () { f.items.splice(ii, 1); showEdit(); }));
         var one = btn("저장", "btn", function () { save(true); });
         one.disabled = S.busy;
@@ -654,7 +667,7 @@
         box.appendChild(row);
       });
       box.appendChild(btn("글·파일 추가", "btn ghost add", function () {
-        f.items.push({ title: "", url: "", body: "", file: null }); showEdit();
+        f.items.push({ title: "", url: "", body: "", files: [] }); showEdit();
       }));
       root.appendChild(box);
     });
@@ -677,32 +690,50 @@
     return text === ERRORS.fail ? "파일을 올리지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요." : text;
   }
 
-  // 고치기 화면에서 항목에 파일 붙이기. 저장을 눌러야 반영됩니다.
-  async function attach(it, file) {
-    S.busy = true; S.note = "파일을 올리는 중입니다. 창을 닫지 마세요."; S.noteKind = ""; showEdit();
-    try {
-      var meta = await uploadFile(file);
-      it.file = meta; if (!it.title) it.title = file.name;
-      S.newFiles.push(meta.id);
-      S.note = "파일을 올렸습니다. 저장을 눌러야 반영됩니다."; S.noteKind = "ok";
-    } catch (e) { S.note = uploadError(e); S.noteKind = "error"; }
+  // 고른 파일들을 차례로 올립니다. 올라간 것까지의 정보와, 실패했다면 그 이유를 돌려줍니다.
+  async function uploadMany(files, onEach) {
+    var done = [], error = null;
+    for (var i = 0; i < files.length; i++) {
+      if (onEach) onEach(i + 1, files.length);
+      try { done.push(await uploadFile(files[i])); }
+      catch (e) { error = e; break; }
+    }
+    return { done: done, error: error };
+  }
+
+  // 고치기 화면에서 글에 파일 붙이기 (글 하나에 최대 MAX_FILES 개). 저장을 눌러야 반영됩니다.
+  async function attach(it, files) {
+    var room = MAX_FILES - it.files.length;
+    var skipped = Math.max(0, files.length - room);
+    files = files.slice(0, room);
+    S.busy = true; S.noteKind = "";
+    var r = await uploadMany(files, function (n, total) { S.note = "파일을 올리는 중입니다 (" + n + "/" + total + "). 창을 닫지 마세요."; showEdit(); });
+    r.done.forEach(function (meta) { it.files.push(meta); S.newFiles.push(meta.id); });
+    if (!it.title && r.done.length) it.title = r.done[0].name;
+    if (r.error) { S.note = uploadError(r.error); S.noteKind = "error"; }
+    else if (skipped) { S.note = "파일은 글 하나에 " + MAX_FILES + "개까지 붙일 수 있어 " + skipped + "개는 올리지 않았습니다. 저장을 눌러야 반영됩니다."; S.noteKind = "error"; }
+    else { S.note = "파일을 올렸습니다. 저장을 눌러야 반영됩니다."; S.noteKind = "ok"; }
     S.busy = false; showEdit();
   }
 
-  // 보기 화면의 '파일 올리기': 파일을 고르면 첫 폴더에 바로 올리고 저장까지 합니다.
-  async function quickUpload(file) {
+  // 보기 화면의 '파일 올리기': 고른 파일(최대 MAX_FILES 개)을 글 하나로 묶어 첫 폴더에 올리고 저장까지 합니다.
+  async function quickUpload(files) {
     if (S.busy) return;
-    S.busy = true; S.note = "파일을 올리는 중입니다. 창을 닫지 마세요."; S.noteKind = ""; showView();
-    var meta = null;
+    var skipped = Math.max(0, files.length - MAX_FILES);
+    files = files.slice(0, MAX_FILES);
+    S.busy = true; S.noteKind = "";
+    var r = await uploadMany(files, function (n, total) { S.note = "파일을 올리는 중입니다 (" + n + "/" + total + "). 창을 닫지 마세요."; showView(); });
     try {
-      meta = await uploadFile(file);
+      if (r.error) throw r.error;
       var data = clone(S.data);
       if (!data.folders.length) data.folders.push({ name: FIRST_FOLDER, items: [] });
-      data.folders[0].items.unshift({ title: file.name, url: "", body: "", file: meta });
+      data.folders[0].items.unshift({ title: r.done[0].name, url: "", body: "", files: r.done });
       await B.save(data);
-      S.data = data; S.note = "파일을 올렸습니다. 제목이나 폴더는 고치기에서 바꿀 수 있습니다."; S.noteKind = "ok";
+      S.data = data;
+      S.note = skipped ? "파일은 글 하나에 " + MAX_FILES + "개까지라 앞의 " + MAX_FILES + "개만 올렸습니다." : "파일을 올렸습니다. 제목이나 폴더는 고치기에서 바꿀 수 있습니다.";
+      S.noteKind = skipped ? "error" : "ok";
     } catch (e) {
-      if (meta && B.canEdit()) B.drop([meta.id]);
+      if (r.done.length && B.canEdit()) B.drop(r.done.map(function (m) { return m.id; }));
       S.note = uploadError(e); S.noteKind = "error";
     }
     S.busy = false; showView();

@@ -47,7 +47,7 @@ a { color: inherit; }
   border-bottom: 1px solid var(--line);
 }
 .top-inner {
-  max-width: 1120px; margin: 0 auto; padding: 0 20px;
+  max-width: 1320px; margin: 0 auto; padding: 0 20px;
   display: flex; align-items: center; gap: 20px;
   min-height: 60px;
 }
@@ -210,6 +210,11 @@ a.item-title strong::after { content: " ↗"; color: var(--muted); font-weight: 
   padding: 7px 12px;
 }
 .file-chip:hover { border-color: var(--accent); }
+.file-list { display: flex; flex-wrap: wrap; gap: 6px; max-width: 100%; }
+.edit-files { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; }
+.edit-file { display: flex; align-items: center; gap: 8px; }
+.edit-file .file-chip { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.edit-file .btn { padding: 7px 12px; font-size: 0.88rem; flex: none; }
 .file-chip.static { cursor: default; color: var(--ink); align-self: center; }
 .admin-entry { display: flex; justify-content: flex-end; padding-top: 8px; }
 .btn.small { padding: 6px 12px; font-size: 0.85rem; color: var(--muted); }
