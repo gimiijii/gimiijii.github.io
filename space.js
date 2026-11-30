@@ -524,9 +524,9 @@
       pick.type = "file"; pick.id = nid("upload"); pick.hidden = true;
       pick.multiple = true;
       pick.addEventListener("change", function () { if (pick.files && pick.files.length) quickUpload(Array.prototype.slice.call(pick.files)); });
-      var writeBtn = btn("글쓰기", "btn", function () { startEdit(true); });
+      var writeBtn = btn("글쓰기", "btn", startNew);
       var upBtn = btn("파일 올리기", "btn ghost", function () { pick.click(); });
-      var editBtn = btn("고치기", "btn ghost", function () { startEdit(false); });
+      var editBtn = btn("폴더 추가", "btn ghost", function () { startFolder(0, true); });
       var bar = [writeBtn, upBtn, editBtn];
       bar.forEach(function (b) { b.disabled = S.busy; });
       root.appendChild(toolbar(LOCKED ? "열림" : "로그인됨", bar));
@@ -546,13 +546,20 @@
     } else {
       var grid = el("div", "folders");
       root.appendChild(grid);
-      S.data.folders.forEach(function (f) {
+      S.data.folders.forEach(function (f, fi) {
         if (!f.items.length && !opened) return;
         var sec = el("section", "folder");
-        if (f.name) {
-          var h = el("h2", null, f.name);
+        if (f.name || canEdit) {
+          var fhead = el("div", "folder-head");
+          var h = el("h2", null, f.name || (canEdit ? "이름 없는 폴더" : ""));
           h.appendChild(el("span", "count", String(f.items.length)));
-          sec.appendChild(h);
+          fhead.appendChild(h);
+          if (canEdit) {
+            var fedit = btn("수정", "btn ghost small", function () { startFolder(fi, false); });
+            fedit.disabled = S.busy;
+            fhead.appendChild(fedit);
+          }
+          sec.appendChild(fhead);
         }
         if (!f.items.length) { sec.appendChild(el("p", "folder-empty", "아직 항목이 없어요.")); grid.appendChild(sec); return; }
         var ul = el("ul", "items");
@@ -598,87 +605,137 @@
     }
   }
 
-  // withNew: 글쓰기를 눌렀을 때. 첫 폴더 맨 위에 빈 글 하나를 만들어 둡니다.
-  function startEdit(withNew) {
-    S.note = ""; S.draft = clone(S.data); S.newFiles = []; S.focusNew = false;
-    if (withNew) {
-      if (!S.draft.folders.length) S.draft.folders.push({ name: FIRST_FOLDER, items: [] });
-      S.draft.folders[0].items.unshift({ title: "", url: "", body: "", files: [] });
-      S.focusNew = true;
-    }
+  /* 고치는 화면은 한 번에 한 가지만 보여 줍니다.
+     - 글쓰기: 새로 쓸 글 하나만.
+     - 폴더 오른쪽 '수정'(또는 폴더 추가): 그 폴더와 그 안의 글만. */
+  function startNew() {
+    S.note = ""; S.draft = clone(S.data); S.newFiles = [];
+    if (!S.draft.folders.length) S.draft.folders.push({ name: FIRST_FOLDER, items: [] });
+    S.scope = { type: "new", folder: 0, item: { title: "", url: "", body: "", files: [] } };
+    S.focusNew = true;
     showEdit();
+  }
+  function startFolder(index, isNew) {
+    S.note = ""; S.draft = clone(S.data); S.newFiles = [];
+    if (isNew) { S.draft.folders.push({ name: "", items: [] }); index = S.draft.folders.length - 1; }
+    S.scope = { type: "folder", index: index, gone: false };
+    S.focusNew = !!isNew;
+    showEdit();
+  }
+  function cancelEdit() {
+    var kept = fileIds(S.data);
+    B.drop(S.newFiles.filter(function (id) { return kept.indexOf(id) < 0; }));
+    S.newFiles = []; S.note = ""; showView();
+  }
+
+  // 글 하나를 고치는 칸: 제목, 링크, 내용, 첨부파일, 저장.
+  function itemRow(it, onSave, onDelete) {
+    var row = el("div", "edit-item");
+    var t = input("text", nid("title"), it.title, "제목", "제목");
+    var u = input("text", nid("url"), it.url, "링크 (https://...) 없으면 비워 두기", "링크");
+    var n = input("textarea", nid("body"), it.body, "글 내용 (없으면 비워 두기)", "글 내용");
+    [t, u, n].forEach(function (i) { i.className = "plain"; });
+    t.addEventListener("input", function () { it.title = t.value; });
+    u.addEventListener("input", function () { it.url = u.value.trim(); });
+    n.addEventListener("input", function () { it.body = n.value; });
+    row.appendChild(t); row.appendChild(u); row.appendChild(n);
+
+    // 첨부파일: 글 하나에 최대 MAX_FILES 개
+    var attached = el("div", "edit-files");
+    it.files.forEach(function (x, xi) {
+      var line = el("div", "edit-file");
+      line.appendChild(el("span", "file-chip static", x.name + (x.size ? " · " + sizeText(x.size) : "")));
+      line.appendChild(btn("떼기", "btn ghost", function () { it.files.splice(xi, 1); showEdit(); }));
+      attached.appendChild(line);
+    });
+    if (it.files.length) row.appendChild(attached);
+
+    var tools = el("div", "edit-tools");
+    var pick = document.createElement("input");
+    pick.type = "file"; pick.id = nid("file"); pick.hidden = true; pick.multiple = true;
+    var pickBtn = btn("파일 첨부 (" + it.files.length + "/" + MAX_FILES + ")", "btn ghost", function () { pick.click(); });
+    pickBtn.disabled = S.busy || it.files.length >= MAX_FILES;
+    pick.addEventListener("change", function () { if (pick.files && pick.files.length) attach(it, Array.prototype.slice.call(pick.files)); });
+    tools.appendChild(pick); tools.appendChild(pickBtn);
+    if (onDelete) tools.appendChild(btn("지우기", "btn ghost danger", onDelete));
+    var one = btn("저장", "btn", onSave);
+    one.disabled = S.busy;
+    tools.appendChild(one);
+    row.appendChild(tools);
+    return row;
   }
 
   function showEdit() {
     clear();
-    var saveBtn = btn("저장하고 닫기", "btn", function () { save(false); });
-    var cancelBtn = btn("취소", "btn ghost", function () {
-      var kept = fileIds(S.data);
-      B.drop(S.newFiles.filter(function (id) { return kept.indexOf(id) < 0; }));
-      S.newFiles = []; S.note = ""; showView();
-    });
-    saveBtn.disabled = S.busy; cancelBtn.disabled = S.busy;
-    root.appendChild(toolbar("고치는 중", [saveBtn, cancelBtn]));
-    root.appendChild(noteLine());
+    var sc = S.scope;
+    var cancelBtn = btn("취소", "btn ghost", cancelEdit);
+    cancelBtn.disabled = S.busy;
 
-    S.draft.folders.forEach(function (f, fi) {
-      var box = el("div", "card edit-folder");
-      var head = el("div", "edit-head");
-      var name = input("text", nid("folder"), f.name, "폴더 이름 (비워 두면 제목 없이 보입니다)", "폴더 이름");
-      name.className = "plain";
-      name.addEventListener("input", function () { f.name = name.value; });
-      head.appendChild(name);
-      head.appendChild(btn("폴더 지우기", "btn ghost danger", function () { S.draft.folders.splice(fi, 1); showEdit(); }));
-      box.appendChild(head);
-
-      f.items.forEach(function (it, ii) {
-        var row = el("div", "edit-item");
-        var t = input("text", nid("title"), it.title, "제목", "제목");
-        var u = input("text", nid("url"), it.url, "링크 (https://...) 없으면 비워 두기", "링크");
-        var n = input("textarea", nid("body"), it.body, "글 내용 (없으면 비워 두기)", "글 내용");
-        [t, u, n].forEach(function (i) { i.className = "plain"; });
-        t.addEventListener("input", function () { it.title = t.value; });
-        u.addEventListener("input", function () { it.url = u.value.trim(); });
-        n.addEventListener("input", function () { it.body = n.value; });
-        row.appendChild(t); row.appendChild(u); row.appendChild(n);
-
-        // 첨부파일: 글 하나에 최대 MAX_FILES 개
-        var attached = el("div", "edit-files");
-        it.files.forEach(function (x, xi) {
-          var line = el("div", "edit-file");
-          line.appendChild(el("span", "file-chip static", x.name + (x.size ? " · " + sizeText(x.size) : "")));
-          line.appendChild(btn("떼기", "btn ghost", function () { it.files.splice(xi, 1); showEdit(); }));
-          attached.appendChild(line);
+    if (sc.type === "new") {
+      root.appendChild(toolbar("새 글 쓰는 중", [cancelBtn]));
+      root.appendChild(noteLine());
+      var card = el("div", "card edit-folder");
+      if (S.draft.folders.length > 1) {
+        var sel = document.createElement("select");
+        sel.id = nid("where"); sel.className = "plain";
+        S.draft.folders.forEach(function (f, i) {
+          var o = el("option", null, f.name || "이름 없는 폴더");
+          o.value = String(i); if (i === sc.folder) o.selected = true;
+          sel.appendChild(o);
         });
-        if (it.files.length) row.appendChild(attached);
-
-        var tools = el("div", "edit-tools");
-        var pick = document.createElement("input");
-        pick.type = "file"; pick.id = nid("file"); pick.hidden = true; pick.multiple = true;
-        var pickBtn = btn("파일 첨부 (" + it.files.length + "/" + MAX_FILES + ")", "btn ghost", function () { pick.click(); });
-        pickBtn.disabled = S.busy || it.files.length >= MAX_FILES;
-        pick.addEventListener("change", function () { if (pick.files && pick.files.length) attach(it, Array.prototype.slice.call(pick.files)); });
-        tools.appendChild(pick); tools.appendChild(pickBtn);
-        tools.appendChild(btn("지우기", "btn ghost danger", function () { f.items.splice(ii, 1); showEdit(); }));
-        var one = btn("저장", "btn", function () { save(true); });
-        one.disabled = S.busy;
-        tools.appendChild(one);
-        row.appendChild(tools);
-        box.appendChild(row);
-      });
-      box.appendChild(btn("글·파일 추가", "btn ghost add", function () {
-        f.items.push({ title: "", url: "", body: "", files: [] }); showEdit();
-      }));
-      root.appendChild(box);
-    });
-    root.appendChild(btn("폴더 추가", "btn ghost add wide", function () {
-      S.draft.folders.push({ name: "", items: [] }); showEdit();
-    }));
+        sel.addEventListener("change", function () { sc.folder = Number(sel.value); });
+        card.appendChild(field("넣을 폴더", sel));
+      }
+      card.appendChild(itemRow(sc.item, saveNew, null));
+      root.appendChild(card);
+    } else {
+      var saveBtn = btn("저장하고 닫기", "btn", function () { save(false); });
+      saveBtn.disabled = S.busy;
+      root.appendChild(toolbar("폴더 고치는 중", [saveBtn, cancelBtn]));
+      root.appendChild(noteLine());
+      if (sc.gone) {
+        var gone = el("div", "empty");
+        gone.appendChild(el("strong", null, "폴더를 지우려고 합니다"));
+        gone.appendChild(document.createTextNode("'저장하고 닫기'를 누르면 폴더와 그 안의 글이 지워집니다. 되돌리려면 '취소'를 누르세요."));
+        root.appendChild(gone);
+      } else {
+        var f = S.draft.folders[sc.index];
+        var box = el("div", "card edit-folder");
+        var head = el("div", "edit-head");
+        var name = input("text", nid("folder"), f.name, "폴더 이름", "폴더 이름");
+        name.className = "plain";
+        name.addEventListener("input", function () { f.name = name.value; });
+        head.appendChild(name);
+        head.appendChild(btn("폴더 지우기", "btn ghost danger", function () { S.draft.folders.splice(sc.index, 1); sc.gone = true; showEdit(); }));
+        box.appendChild(head);
+        f.items.forEach(function (it, ii) {
+          box.appendChild(itemRow(it, function () { save(true); }, function () { f.items.splice(ii, 1); showEdit(); }));
+        });
+        box.appendChild(btn("이 폴더에 글 추가", "btn ghost add", function () {
+          f.items.unshift({ title: "", url: "", body: "", files: [] }); S.focusNew = true; showEdit();
+        }));
+        root.appendChild(box);
+      }
+    }
     if (S.focusNew) {
       S.focusNew = false;
-      var firstTitle = root.querySelector('.edit-item input[aria-label="제목"]');
-      if (firstTitle) firstTitle.focus();
+      var target = root.querySelector('.edit-item input[aria-label="제목"]') || root.querySelector('input[aria-label="폴더 이름"]');
+      if (sc.type === "folder" && !sc.gone && !S.draft.folders[sc.index].items.length) target = root.querySelector('input[aria-label="폴더 이름"]');
+      if (target) target.focus();
     }
+  }
+
+  // 글쓰기 화면의 저장: 고른 폴더 맨 위에 새 글을 넣고 저장한 뒤 보기 화면으로 돌아갑니다.
+  async function saveNew() {
+    if (S.busy) return;
+    var sc = S.scope, it = sc.item;
+    if (!it.title.trim() && !it.body.trim() && !it.url && !it.files.length) {
+      S.note = "제목이나 내용을 적어 주세요."; S.noteKind = "error"; showEdit(); return;
+    }
+    var list = S.draft.folders[sc.folder].items;
+    list.unshift(it);
+    var ok = await save(false);
+    if (!ok) { var at = list.indexOf(it); if (at >= 0) list.splice(at, 1); }
   }
 
   async function uploadFile(file) {
@@ -730,7 +787,7 @@
       data.folders[0].items.unshift({ title: r.done[0].name, url: "", body: "", files: r.done });
       await B.save(data);
       S.data = data;
-      S.note = skipped ? "파일은 글 하나에 " + MAX_FILES + "개까지라 앞의 " + MAX_FILES + "개만 올렸습니다." : "파일을 올렸습니다. 제목이나 폴더는 고치기에서 바꿀 수 있습니다.";
+      S.note = skipped ? "파일은 글 하나에 " + MAX_FILES + "개까지라 앞의 " + MAX_FILES + "개만 올렸습니다." : "파일을 올렸습니다. 제목이나 폴더는 폴더 오른쪽 '수정'에서 바꿀 수 있습니다.";
       S.noteKind = skipped ? "error" : "ok";
     } catch (e) {
       if (r.done.length && B.canEdit()) B.drop(r.done.map(function (m) { return m.id; }));
@@ -741,7 +798,7 @@
 
   // stay: 글마다 있는 저장 버튼. 지금까지 고친 내용을 저장하고 고치는 화면에 그대로 머뭅니다.
   async function save(stay) {
-    if (S.busy) return;
+    if (S.busy) return false;
     S.busy = true; S.note = "저장하는 중입니다."; S.noteKind = ""; showEdit();
     try {
       var data = normalize(S.draft);
@@ -750,12 +807,13 @@
       B.drop(fileIds(S.data).concat(S.newFiles).filter(function (id, i, all) { return keep.indexOf(id) < 0 && all.indexOf(id) === i; }));
       S.busy = false; S.newFiles = []; S.data = data; S.note = "저장했습니다."; S.noteKind = "ok";
       if (stay) showEdit(); else showView();
-      return;
+      return true;
     } catch (e) {
       S.busy = false; S.note = explain(e); S.noteKind = "error";
       if (!B.canEdit()) { S.note += " 쓰던 내용은 이 화면에 그대로 있습니다."; }
     }
     showEdit();
+    return false;
   }
 
   async function enter() {
