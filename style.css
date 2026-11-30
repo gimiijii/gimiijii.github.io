@@ -110,6 +110,10 @@ a { color: inherit; }
   text-decoration: none;
 }
 .cats a:hover { border-color: var(--accent); }
+.cats a.locked { background: transparent; border-style: dashed; }
+.cats a.locked strong { color: var(--muted); }
+.cats a.locked .go { color: var(--muted); }
+.cats a.locked .go::before { content: ""; display: inline-block; width: 11px; height: 9px; margin-right: 6px; border-radius: 2px; background: currentColor; box-shadow: 0 -5px 0 -2.5px var(--bg), 0 -6px 0 -1px currentColor; }
 .cats strong { font-size: 1.08rem; }
 .cats span { color: var(--muted); font-size: 0.93rem; }
 .cats .go { margin-top: auto; padding-top: 12px; color: var(--accent); font-weight: 600; font-size: 0.9rem; }

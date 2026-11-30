@@ -728,8 +728,26 @@
     lockBtn.appendChild(el("span", null, open ? "로그아웃" : "로그인"));
     lockBtn.setAttribute("aria-label", open ? "로그아웃하고 잠그기" : "로그인");
     lockBtn.classList.toggle("open", open);
+    paintHome(open);
   }
-  function openLockDialog() {
+  // 첫 화면의 잠긴 카테고리 카드: 로그인해야 들어갈 수 있습니다.
+  var lockedCards = document.querySelectorAll("a[data-locked]");
+  function paintHome(open) {
+    lockedCards.forEach(function (a) {
+      a.classList.toggle("locked", !open);
+      var go = a.querySelector(".go");
+      if (go) go.textContent = open ? "들어가기" : "로그인 후 열립니다";
+    });
+  }
+  lockedCards.forEach(function (a) {
+    a.addEventListener("click", function (ev) {
+      if (!lockBtn || !GHS.ready() || !(window.crypto && crypto.subtle) || GHS.opened()) return;
+      ev.preventDefault();
+      openLockDialog(function () { location.href = a.getAttribute("href"); });
+    });
+  });
+  // then: 로그인에 성공한 뒤 할 일 (없으면 지금 화면을 다시 불러옵니다)
+  function openLockDialog(then) {
     var back = el("div", "modal");
     var box = el("div", "modal-box");
     back.appendChild(box);
@@ -742,7 +760,7 @@
     wait.appendChild(document.createTextNode("잠시만 기다려 주세요."));
     box.appendChild(wait);
     document.body.appendChild(back);
-    GHS.gate(function () { close(); paintLock(); if (HAS) enter(); }, close, box).then(function () {
+    GHS.gate(function () { close(); paintLock(); if (typeof then === "function") then(); else if (HAS) enter(); }, close, box).then(function () {
       var first = box.querySelector("input"); if (first) first.focus();
     }).catch(function () {
       box.textContent = "";
@@ -761,7 +779,7 @@
       return;
     }
     if (LOCKED) { var first = root.querySelector("input"); if (first) first.focus(); return; }
-    openLockDialog();
+    openLockDialog(null);
   });
 
   async function start() {
