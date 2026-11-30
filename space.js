@@ -195,7 +195,12 @@
   async function unwrapMaster(auth, password) {
     try {
       var d = await derive(password, fromB64(auth.salt), auth.iter);
-      return fromB64((await openJson(auth.wrap, await importKey(d.raw))).k);
+      var kek = await importKey(d.raw);
+      if (auth.wrap) return fromB64((await openJson(auth.wrap, kek)).k);
+      // 처음 방식으로 정한 비밀번호: 비밀번호에서 나온 값이 곧 열쇠입니다.
+      // 비밀번호를 한 번 바꾸면 새 방식(wrap)으로 옮겨집니다.
+      await openJson(auth.check, kek);
+      return d.raw;
     } catch (e) { return null; }
   }
   function tokenHelp() {
