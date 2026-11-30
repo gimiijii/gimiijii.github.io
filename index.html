@@ -4,19 +4,35 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>gimiijii</title>
-<style>
-  html, body { height: 100%; margin: 0; }
-  body {
-    display: flex; flex-direction: column; justify-content: center;
-    padding: 0 24px; background: #f2f5f3; color: #1b2a29;
-    font-family: "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
-  }
-  h1 { font-size: 2rem; margin: 0 0 8px; letter-spacing: -0.01em; }
-  p { margin: 0; color: #5f706e; }
-</style>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <h1>gimiijii</h1>
-  <p>페이지를 준비하고 있습니다.</p>
+<header class="top">
+  <div class="top-inner">
+    <a class="brand" href="index.html">gimiijii</a>
+    <nav class="menu" aria-label="카테고리">
+        <a href="games.html">학습게임</a>
+        <a href="worksheets.html">탐구활동지</a>
+        <a href="simulations.html">학습 시뮬레이션</a>
+        <a href="submit.html">과제제출</a>
+        <a href="docs.html">학교 문서</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <div class="head">
+    <h1>수업에 필요한 것을 한곳에</h1>
+    <p>게임, 활동지, 시뮬레이션을 찾아보고 과제도 여기에서 제출합니다.</p>
+  </div>
+  <ul class="cats">
+    <li><a href="games.html"><strong>학습게임</strong><span>배운 내용을 게임으로 익히고 정리합니다.</span><span class="go">들어가기</span></a></li>
+    <li><a href="worksheets.html"><strong>탐구활동지</strong><span>탐구 수업에서 쓰는 활동지를 모아 둡니다.</span><span class="go">들어가기</span></a></li>
+    <li><a href="simulations.html"><strong>학습 시뮬레이션</strong><span>직접 조작하며 원리를 확인하는 시뮬레이션입니다.</span><span class="go">들어가기</span></a></li>
+    <li><a href="submit.html"><strong>과제제출</strong><span>학번을 입력하고 과제 파일을 제출합니다.</span><span class="go">들어가기</span></a></li>
+    <li><a href="docs.html"><strong>학교 문서</strong><span>안내문과 양식 등 공개해도 되는 문서를 올립니다.</span><span class="go">들어가기</span></a></li>
+  </ul>
+</main>
+<footer class="foot">© gimiijii</footer>
 </body>
 </html>

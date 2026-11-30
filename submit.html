@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>과제제출 · gimiijii</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <a class="brand" href="index.html">gimiijii</a>
+    <nav class="menu" aria-label="카테고리">
+        <a href="games.html">학습게임</a>
+        <a href="worksheets.html">탐구활동지</a>
+        <a href="simulations.html">학습 시뮬레이션</a>
+        <a href="submit.html" aria-current="page">과제제출</a>
+        <a href="docs.html">학교 문서</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap narrow">
+  <div class="head">
+    <h1>과제제출</h1>
+    <p>학번을 입력하고 파일을 고른 다음 제출하기를 누르세요.</p>
+  </div>
+  <form class="card" id="submit-form" novalidate>
+    <p class="notice" id="setup-note" hidden>과제 제출은 아직 준비 중입니다. 곧 열립니다.</p>
+    <div class="field">
+      <label for="student-id">학번</label>
+      <input type="text" id="student-id" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="예: 20315" required>
+      <span class="hint">숫자만 입력합니다. 학년, 반, 번호 순서입니다.</span>
+    </div>
+    <div class="field">
+      <label for="file">과제 파일</label>
+      <input type="file" id="file" required>
+      <span class="hint">파일 하나, 15MB 이하. 파일 이름은 학번으로 자동 저장됩니다.</span>
+    </div>
+    <button class="btn" type="submit" id="send">제출하기</button>
+    <p class="notice" id="result" role="status" hidden></p>
+  </form>
+  <ul class="notes">
+    <li>다시 제출하면 새 파일이 따로 저장됩니다. 선생님은 가장 나중 파일을 확인합니다.</li>
+    <li>제출 완료 문구가 뜰 때까지 창을 닫지 마세요.</li>
+  </ul>
+</main>
+<footer class="foot">© gimiijii</footer>
+<script src="submit.js"></script>
+</body>
+</html>
