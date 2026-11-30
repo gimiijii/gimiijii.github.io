@@ -628,51 +628,104 @@
   }
 
   // 폴더 카드를 끌어서 옮기기. 마우스와 손가락 모두 같은 방식으로 동작합니다.
-  // 끄는 동안 카드가 자리를 바꿔 보이고, 놓는 순간 한 번만 저장합니다.
+  // 잡은 카드는 손을 따라 움직이고, 다른 카드들은 미끄러지듯 자리를 비켜 줍니다. 놓는 순간 한 번만 저장합니다.
+  var CALM = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var SLIDE_MS = CALM ? 0 : 200;
+  var EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
   function makeDraggable(grip, card, grid, index) {
-    var dragging = false;
+    var dragging = false, grabX = 0, grabY = 0, lastX = 0, lastY = 0, slot = null;
+
+    // 변형(transform)을 빼고 본, 카드가 놓여 있는 실제 자리 (화면 기준)
+    function home() {
+      var g = grid.getBoundingClientRect();
+      return { left: g.left + card.offsetLeft, top: g.top + card.offsetTop, width: card.offsetWidth, height: card.offsetHeight };
+    }
+    // 카드를 손 위치로 옮기고, 놓일 자리 표시도 맞춥니다.
+    function follow() {
+      var h = home();
+      card.style.transform = "translate(" + (lastX - grabX - h.left) + "px," + (lastY - grabY - h.top) + "px) scale(1.02)";
+      slot.style.left = h.left + "px"; slot.style.top = h.top + "px";
+      slot.style.width = h.width + "px"; slot.style.height = h.height + "px";
+    }
+    // 다른 카드들의 자리를 바꾸되, 바뀌기 전 위치에서 새 위치로 미끄러지게 합니다.
+    function reorder(change) {
+      var others = Array.prototype.filter.call(grid.children, function (c) { return c !== card; });
+      var before = others.map(function (c) { return c.getBoundingClientRect(); });
+      change();
+      others.forEach(function (c, i) {
+        var now = c.getBoundingClientRect();
+        var dx = before[i].left - now.left, dy = before[i].top - now.top;
+        if ((!dx && !dy) || !SLIDE_MS || !c.animate) return;
+        c.dataset.sliding = "1";
+        var anim = c.animate([{ transform: "translate(" + dx + "px," + dy + "px)" }, { transform: "none" }], { duration: SLIDE_MS, easing: EASE });
+        anim.onfinish = anim.oncancel = function () { delete c.dataset.sliding; };
+      });
+    }
     function onMove(ev) {
       if (!dragging) return;
       ev.preventDefault();
-      var under = document.elementFromPoint(ev.clientX, ev.clientY);
+      lastX = ev.clientX; lastY = ev.clientY;
+      var under = document.elementFromPoint(lastX, lastY);
       var over = under && under.closest ? under.closest(".folder") : null;
-      if (over && over !== card && over.parentNode === grid) {
+      // 미끄러지는 중인 카드는 건너뜁니다. 지나가다 다시 바뀌어 덜컹거리는 것을 막습니다.
+      if (over && over !== card && over.parentNode === grid && !over.dataset.sliding) {
         // 끌고 있는 카드는 그대로 두고 그 사이의 다른 카드들을 반대편으로 넘깁니다.
         // (끄는 카드를 직접 옮기면 브라우저가 잡고 있던 손가락·마우스를 놓쳐 버립니다.)
-        var cardFirst = card.compareDocumentPosition(over) & Node.DOCUMENT_POSITION_FOLLOWING;
-        var moving = [], n;
-        if (cardFirst) {
-          for (n = card.nextSibling; n; n = n.nextSibling) { moving.push(n); if (n === over) break; }
-          moving.forEach(function (m) { grid.insertBefore(m, card); });
-        } else {
-          for (n = over; n && n !== card; n = n.nextSibling) moving.push(n);
-          var ref = card.nextSibling;
-          moving.forEach(function (m) { grid.insertBefore(m, ref); });
-        }
+        reorder(function () {
+          var cardFirst = card.compareDocumentPosition(over) & Node.DOCUMENT_POSITION_FOLLOWING;
+          var moving = [], n;
+          if (cardFirst) {
+            for (n = card.nextSibling; n; n = n.nextSibling) { moving.push(n); if (n === over) break; }
+            moving.forEach(function (m) { grid.insertBefore(m, card); });
+          } else {
+            for (n = over; n && n !== card; n = n.nextSibling) moving.push(n);
+            var ref = card.nextSibling;
+            moving.forEach(function (m) { grid.insertBefore(m, ref); });
+          }
+        });
       }
+      follow();
       // 화면 위아래 끝에 닿으면 조금씩 스크롤합니다.
-      if (ev.clientY < 70) window.scrollBy(0, -14);
-      else if (ev.clientY > window.innerHeight - 70) window.scrollBy(0, 14);
+      if (lastY < 70) window.scrollBy(0, -14);
+      else if (lastY > window.innerHeight - 70) window.scrollBy(0, 14);
     }
+    function onScroll() { if (dragging) follow(); }
     function onUp() {
       if (!dragging) return;
       dragging = false;
       document.removeEventListener("pointermove", onMove);
       document.removeEventListener("pointerup", onUp);
       document.removeEventListener("pointercancel", onUp);
-      card.classList.remove("dragging"); grid.classList.remove("sorting");
-      var order = Array.prototype.map.call(grid.children, function (c) { return Number(c.dataset.index); });
-      saveOrder(order);
+      window.removeEventListener("scroll", onScroll);
+      function settle() {
+        card.classList.remove("dragging"); grid.classList.remove("sorting");
+        card.style.transform = ""; card.style.transition = "";
+        if (slot) { slot.remove(); slot = null; }
+        var order = Array.prototype.map.call(grid.children, function (c) { return Number(c.dataset.index); });
+        saveOrder(order);
+      }
+      // 놓으면 카드가 제자리로 미끄러져 들어간 뒤에 저장합니다.
+      if (!SLIDE_MS) { settle(); return; }
+      card.style.transition = "transform " + SLIDE_MS + "ms " + EASE;
+      card.style.transform = "none";
+      setTimeout(settle, SLIDE_MS + 20);
     }
     grip.addEventListener("pointerdown", function (ev) {
-      if (S.busy || dragging || (ev.button !== undefined && ev.button !== 0)) return;
+      if (S.busy || dragging || grid.classList.contains("sorting") || (ev.button !== undefined && ev.button !== 0)) return;
       ev.preventDefault();
       dragging = true;
+      var h = home();
+      lastX = ev.clientX; lastY = ev.clientY;
+      grabX = lastX - h.left; grabY = lastY - h.top;
+      slot = el("div", "drop-slot");
+      document.body.appendChild(slot);
       card.classList.add("dragging"); grid.classList.add("sorting");
+      follow();
       try { grip.setPointerCapture(ev.pointerId); } catch (e) {}
       document.addEventListener("pointermove", onMove, { passive: false });
       document.addEventListener("pointerup", onUp);
       document.addEventListener("pointercancel", onUp);
+      window.addEventListener("scroll", onScroll, { passive: true });
     });
     grip.addEventListener("keydown", function (ev) {
       if (ev.key === "ArrowLeft" || ev.key === "ArrowUp") { ev.preventDefault(); moveFolder(index, -1); }
