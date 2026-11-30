@@ -496,8 +496,9 @@
     return ERRORS[code] || ERRORS.fail;
   }
 
-  function fileChip(file) {
-    var label = file.name + (file.size ? " · " + sizeText(file.size) : "");
+  // 파일 하나를 여는 단추. text 를 주면 그 글자로, 없으면 "이름 · 크기"로 보입니다.
+  function fileChip(file, text) {
+    var label = text || (file.name + (file.size ? " · " + sizeText(file.size) : ""));
     if (!LOCKED) {
       var url = safeUrl(file.url);
       var a = el(url ? "a" : "span", "file-chip", label);
@@ -505,7 +506,7 @@
       return a;
     }
     var b = btn(label, "file-chip", async function () {
-      b.disabled = true; var old = b.textContent; b.textContent = "파일을 여는 중입니다";
+      b.disabled = true; var old = b.textContent; b.textContent = "여는 중";
       try {
         var bytes = await GHS.download(file);
         var link = document.createElement("a");
@@ -514,26 +515,42 @@
         document.body.appendChild(link); link.click(); link.remove();
         setTimeout(function () { URL.revokeObjectURL(link.href); }, 60000);
         b.textContent = old;
-      } catch (e) { b.textContent = "파일을 열지 못했습니다. 다시 눌러 주세요."; }
+      } catch (e) { b.textContent = "다시 누르기"; }
       b.disabled = false;
     });
     return b;
   }
+  function gripButton(label) {
+    var grip = btn("", "grip", null);
+    grip.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="3.5" r="1.4"/><circle cx="11" cy="3.5" r="1.4"/><circle cx="5" cy="8" r="1.4"/><circle cx="11" cy="8" r="1.4"/><circle cx="5" cy="12.5" r="1.4"/><circle cx="11" cy="12.5" r="1.4"/></svg>';
+    grip.setAttribute("aria-label", label + " (방향키로도 옮길 수 있습니다)");
+    grip.title = "끌어서 순서 바꾸기";
+    grip.disabled = S.busy;
+    return grip;
+  }
+  // 주소 끝이 #folder-번호 이면 그 폴더를 자세히 보는 화면입니다.
+  function detailIndex() {
+    var m = /^#folder-(\d+)$/.exec(location.hash || "");
+    if (!m || !S.data) return null;
+    var i = Number(m[1]);
+    return i < S.data.folders.length ? i : null;
+  }
+  function fileKind(file) {
+    var m = /\.([A-Za-z0-9]{1,6})$/.exec(file.name || "");
+    return m ? m[1].toUpperCase() : "파일";
+  }
 
-  function showView() {
-    S.draft = null;
-    clear();
-    var canEdit = B.canEdit();
-    var opened = LOCKED ? B.opened() : canEdit;
+  function viewToolbar(canEdit, folderIndex) {
     if (canEdit) {
       var pick = document.createElement("input");
       pick.type = "file"; pick.id = nid("upload"); pick.hidden = true;
       pick.multiple = true;
-      pick.addEventListener("change", function () { if (pick.files && pick.files.length) quickUpload(Array.prototype.slice.call(pick.files)); });
-      var writeBtn = btn("글쓰기", "btn", startNew);
+      pick.addEventListener("change", function () { if (pick.files && pick.files.length) quickUpload(Array.prototype.slice.call(pick.files), folderIndex || 0); });
+      var writeBtn = btn("글쓰기", "btn", function () { startNew(folderIndex || 0); });
       var upBtn = btn("파일 올리기", "btn ghost", function () { pick.click(); });
-      var editBtn = btn("폴더 추가", "btn ghost", function () { startFolder(0, true); });
-      var bar = [writeBtn, upBtn, editBtn];
+      var bar = [writeBtn, upBtn];
+      if (folderIndex === null) bar.push(btn("폴더 추가", "btn ghost", function () { startFolder(0, true); }));
+      else bar.push(btn("폴더 수정", "btn ghost", function () { startFolder(folderIndex, false); }));
       bar.forEach(function (b) { b.disabled = S.busy; });
       root.appendChild(toolbar(LOCKED ? "열림" : "로그인됨", bar));
       root.appendChild(pick);
@@ -543,6 +560,16 @@
       ]));
     }
     root.appendChild(noteLine());
+  }
+
+  function showView() {
+    S.draft = null;
+    var canEdit = B.canEdit();
+    var opened = LOCKED ? B.opened() : canEdit;
+    var detail = detailIndex();
+    if (detail !== null) { showDetail(detail, canEdit); return; }
+    clear();
+    viewToolbar(canEdit, null);
 
     if (!countItems(S.data)) {
       var e = el("div", "empty");
@@ -556,31 +583,32 @@
         if (!f.items.length && !opened) return;
         var sec = el("section", "folder");
         sec.dataset.index = String(fi);
-        if (f.name || canEdit) {
-          var fhead = el("div", "folder-head");
-          var h = el("h2", null, f.name || (canEdit ? "이름 없는 폴더" : ""));
-          h.appendChild(el("span", "count", String(f.items.length)));
-          fhead.appendChild(h);
-          if (canEdit) {
-            var acts = el("div", "folder-acts");
-            // 폴더 순서 바꾸기: 손잡이를 잡고 원하는 자리로 끌어다 놓습니다. (키보드는 방향키)
-            if (S.data.folders.length > 1) {
-              var grip = btn("", "grip", null);
-              grip.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="3.5" r="1.4"/><circle cx="11" cy="3.5" r="1.4"/><circle cx="5" cy="8" r="1.4"/><circle cx="11" cy="8" r="1.4"/><circle cx="5" cy="12.5" r="1.4"/><circle cx="11" cy="12.5" r="1.4"/></svg>';
-              grip.setAttribute("aria-label", "끌어서 폴더 순서 바꾸기 (방향키로도 옮길 수 있습니다)");
-              grip.title = "끌어서 순서 바꾸기";
-              grip.disabled = S.busy;
-              makeDraggable(grip, sec, grid, fi);
-              acts.appendChild(grip);
-            }
-            var fedit = btn("수정", "btn ghost small", function () { startFolder(fi, false); });
-            fedit.disabled = S.busy;
-            acts.appendChild(fedit);
-            fhead.appendChild(acts);
+        var fhead = el("div", "folder-head");
+        var h = el("h2");
+        // 폴더 이름을 누르면 그 폴더만 크게, 첨부파일까지 자세히 보는 화면으로 갑니다.
+        var nameLink = el("a", "folder-name", f.name || (canEdit ? "이름 없는 폴더" : "자료"));
+        nameLink.href = "#folder-" + fi;
+        h.appendChild(nameLink);
+        h.appendChild(el("span", "count", String(f.items.length)));
+        fhead.appendChild(h);
+        if (canEdit) {
+          var acts = el("div", "folder-acts");
+          // 폴더 순서 바꾸기: 손잡이를 잡고 원하는 자리로 끌어다 놓습니다. (키보드는 방향키)
+          if (S.data.folders.length > 1) {
+            var grip = gripButton("끌어서 폴더 순서 바꾸기");
+            makeDraggable(grip, sec, grid, fi, { selector: ".folder", onDrop: saveOrder, onKey: moveFolder });
+            acts.appendChild(grip);
           }
-          sec.appendChild(fhead);
+          var fedit = btn("수정", "btn ghost small", function () { startFolder(fi, false); });
+          fedit.disabled = S.busy;
+          acts.appendChild(fedit);
+          fhead.appendChild(acts);
         }
-        if (!f.items.length) { sec.appendChild(el("p", "folder-empty", "아직 항목이 없어요.")); grid.appendChild(sec); return; }
+        sec.appendChild(fhead);
+
+        var body = el("div", "folder-body");
+        sec.appendChild(body);
+        if (!f.items.length) { body.appendChild(el("p", "folder-empty", "아직 항목이 없어요.")); grid.appendChild(sec); return; }
         var ul = el("ul", "items");
         f.items.forEach(function (it) {
           var li = el("li", "item-row");
@@ -592,19 +620,7 @@
             head.appendChild(el("strong", null, it.title || url));
             li.appendChild(head);
           }
-          if (it.body) {
-            var bodyEl = el("p", "item-body", it.body);
-            li.appendChild(bodyEl);
-            // 긴 글은 접어 두고, 눌러서 펼칩니다.
-            if (it.body.length > 140 || it.body.split("\n").length > 5) {
-              bodyEl.classList.add("clamp");
-              var more = btn("더 보기", "more", function () {
-                var open = bodyEl.classList.toggle("clamp") === false;
-                more.textContent = open ? "접기" : "더 보기";
-              });
-              li.appendChild(more);
-            }
-          }
+          if (it.body) li.appendChild(el("p", "item-body clamp", it.body));
           if (it.files.length) {
             var chips = el("div", "file-list");
             it.files.forEach(function (x) { chips.appendChild(fileChip(x)); });
@@ -612,8 +628,20 @@
           }
           ul.appendChild(li);
         });
-        sec.appendChild(ul);
+        body.appendChild(ul);
         grid.appendChild(sec);
+
+        // 모든 폴더 카드는 같은 크기입니다. 내용이 넘치면 '펼치기'로 다 볼 수 있습니다.
+        if (body.scrollHeight > body.clientHeight + 4) {
+          sec.classList.add("has-more");
+          var expand = btn("펼치기", "expand", function () {
+            var open = sec.classList.toggle("expanded");
+            expand.textContent = open ? "접기" : "펼치기";
+            expand.setAttribute("aria-expanded", String(open));
+          });
+          expand.setAttribute("aria-expanded", "false");
+          sec.appendChild(expand);
+        }
       });
     }
 
@@ -627,12 +655,79 @@
     }
   }
 
+  // 폴더 하나를 자세히 보는 화면: 글 전체와 첨부파일을 한 줄씩, 이름·종류·크기와 함께 보여 줍니다.
+  function showDetail(fi, canEdit) {
+    var f = S.data.folders[fi];
+    clear();
+    var back = el("a", "back-link", "← 전체 폴더");
+    back.href = "#";
+    root.appendChild(back);
+    var title = el("div", "detail-head");
+    var h = el("h2", null, f.name || (canEdit ? "이름 없는 폴더" : "자료"));
+    var fileCount = f.items.reduce(function (n, it) { return n + it.files.length; }, 0);
+    title.appendChild(h);
+    title.appendChild(el("span", "count", "글 " + f.items.length + " · 첨부파일 " + fileCount));
+    root.appendChild(title);
+    viewToolbar(canEdit, fi);
+
+    if (!f.items.length) {
+      var e = el("div", "empty");
+      e.appendChild(el("strong", null, "아직 항목이 없어요"));
+      e.appendChild(document.createTextNode(canEdit ? "글쓰기나 파일 올리기를 누르면 이 폴더에 들어갑니다." : "준비되는 대로 여기에 올라옵니다."));
+      root.appendChild(e);
+      return;
+    }
+    f.items.forEach(function (it, ii) {
+      var art = el("article", "detail-item");
+      var url = safeUrl(it.url);
+      if (it.title || url) {
+        var head = el(url ? "a" : "div", "item-title");
+        if (url) { head.href = url; head.target = "_blank"; head.rel = "noopener noreferrer"; }
+        head.appendChild(el("strong", null, it.title || url));
+        art.appendChild(head);
+      }
+      if (it.body) art.appendChild(el("p", "item-body", it.body));
+      if (it.files.length) {
+        var rows = el("div", "file-rows");
+        it.files.forEach(function (x, xi) {
+          var row = el("div", "file-row");
+          row.dataset.index = String(xi);
+          // 첨부파일 순서 바꾸기: 손잡이를 잡고 위아래로 끌어다 놓습니다.
+          if (canEdit && it.files.length > 1) {
+            var grip = gripButton("끌어서 첨부파일 순서 바꾸기");
+            makeDraggable(grip, row, rows, xi, {
+              selector: ".file-row",
+              onDrop: function (order) { saveFileOrder(fi, ii, order); },
+              onKey: function (index, step) {
+                var to = index + step; if (to < 0 || to >= it.files.length) return;
+                var order = it.files.map(function (_, n) { return n; });
+                order.splice(to, 0, order.splice(index, 1)[0]);
+                saveFileOrder(fi, ii, order);
+              }
+            });
+            row.appendChild(grip);
+          }
+          row.appendChild(el("span", "file-kind", fileKind(x)));
+          var meta = el("div", "file-meta");
+          meta.appendChild(el("strong", null, x.name));
+          meta.appendChild(el("span", null, sizeText(x.size) || "크기 정보 없음"));
+          row.appendChild(meta);
+          row.appendChild(fileChip(x, LOCKED ? "받기" : "열기"));
+          rows.appendChild(row);
+        });
+        art.appendChild(rows);
+      }
+      root.appendChild(art);
+    });
+  }
+
   // 폴더 카드를 끌어서 옮기기. 마우스와 손가락 모두 같은 방식으로 동작합니다.
   // 잡은 카드는 손을 따라 움직이고, 다른 카드들은 미끄러지듯 자리를 비켜 줍니다. 놓는 순간 한 번만 저장합니다.
   var CALM = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var SLIDE_MS = CALM ? 0 : 200;
   var EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
-  function makeDraggable(grip, card, grid, index) {
+  // opts.selector: 같은 종류의 카드, opts.onDrop(순서): 놓았을 때, opts.onKey(번호, ±1): 방향키
+  function makeDraggable(grip, card, grid, index, opts) {
     var dragging = false, grabX = 0, grabY = 0, lastX = 0, lastY = 0, slot = null;
 
     // 변형(transform)을 빼고 본, 카드가 놓여 있는 실제 자리 (화면 기준)
@@ -661,12 +756,10 @@
         anim.onfinish = anim.oncancel = function () { delete c.dataset.sliding; };
       });
     }
-    function onMove(ev) {
-      if (!dragging) return;
-      ev.preventDefault();
-      lastX = ev.clientX; lastY = ev.clientY;
+    // 손 밑에 있는 다른 카드를 찾아 자리를 바꿉니다.
+    function hit() {
       var under = document.elementFromPoint(lastX, lastY);
-      var over = under && under.closest ? under.closest(".folder") : null;
+      var over = under && under.closest ? under.closest(opts.selector) : null;
       // 미끄러지는 중인 카드는 건너뜁니다. 지나가다 다시 바뀌어 덜컹거리는 것을 막습니다.
       if (over && over !== card && over.parentNode === grid && !over.dataset.sliding) {
         // 끌고 있는 카드는 그대로 두고 그 사이의 다른 카드들을 반대편으로 넘깁니다.
@@ -685,9 +778,23 @@
         });
       }
       follow();
-      // 화면 위아래 끝에 닿으면 조금씩 스크롤합니다.
-      if (lastY < 70) window.scrollBy(0, -14);
-      else if (lastY > window.innerHeight - 70) window.scrollBy(0, 14);
+    }
+    function onMove(ev) {
+      if (!dragging) return;
+      ev.preventDefault();
+      lastX = ev.clientX; lastY = ev.clientY;
+      hit();
+    }
+    // 화면 위아래 끝 가까이에 손을 대고 있으면, 손을 움직이지 않아도 계속 스크롤됩니다.
+    function edgeScroll() {
+      if (!dragging) return;
+      var step = lastY < 80 ? -12 : (lastY > window.innerHeight - 80 ? 12 : 0);
+      if (step) {
+        var at = window.scrollY;
+        window.scrollBy(0, step);
+        if (window.scrollY !== at) hit();
+      }
+      requestAnimationFrame(edgeScroll);
     }
     function onScroll() { if (dragging) follow(); }
     function onUp() {
@@ -702,7 +809,7 @@
         card.style.transform = ""; card.style.transition = "";
         if (slot) { slot.remove(); slot = null; }
         var order = Array.prototype.map.call(grid.children, function (c) { return Number(c.dataset.index); });
-        saveOrder(order);
+        opts.onDrop(order);
       }
       // 놓으면 카드가 제자리로 미끄러져 들어간 뒤에 저장합니다.
       if (!SLIDE_MS) { settle(); return; }
@@ -726,10 +833,11 @@
       document.addEventListener("pointerup", onUp);
       document.addEventListener("pointercancel", onUp);
       window.addEventListener("scroll", onScroll, { passive: true });
+      requestAnimationFrame(edgeScroll);
     });
     grip.addEventListener("keydown", function (ev) {
-      if (ev.key === "ArrowLeft" || ev.key === "ArrowUp") { ev.preventDefault(); moveFolder(index, -1); }
-      else if (ev.key === "ArrowRight" || ev.key === "ArrowDown") { ev.preventDefault(); moveFolder(index, 1); }
+      if (ev.key === "ArrowLeft" || ev.key === "ArrowUp") { ev.preventDefault(); opts.onKey(index, -1); }
+      else if (ev.key === "ArrowRight" || ev.key === "ArrowDown") { ev.preventDefault(); opts.onKey(index, 1); }
     });
   }
   // order: 화면에 놓인 순서대로 적은 원래 폴더 번호들.
@@ -741,6 +849,20 @@
     S.busy = true; S.note = "순서를 저장하는 중입니다."; S.noteKind = "";
     var prev = S.data; S.data = data; showView();   // 놓은 자리 그대로 보여 주고 저장합니다.
     try { await B.save(data); S.note = "폴더 순서를 바꿨습니다."; S.noteKind = "ok"; }
+    catch (e) { S.data = prev; S.note = explain(e); S.noteKind = "error"; }
+    S.busy = false; showView();
+  }
+
+  // 글 하나에 붙은 첨부파일의 순서를 바꿔 저장합니다. order: 놓인 순서대로 적은 원래 파일 번호들.
+  async function saveFileOrder(fi, ii, order) {
+    var files = S.data.folders[fi].items[ii].files;
+    var same = order.every(function (n, i) { return n === i; });
+    if (same || order.length !== files.length || S.busy) { if (!same) showView(); return; }
+    var data = clone(S.data);
+    data.folders[fi].items[ii].files = order.map(function (n) { return files[n]; });
+    S.busy = true; S.note = "순서를 저장하는 중입니다."; S.noteKind = "";
+    var prev = S.data; S.data = data; showView();
+    try { await B.save(data); S.note = "첨부파일 순서를 바꿨습니다."; S.noteKind = "ok"; }
     catch (e) { S.data = prev; S.note = explain(e); S.noteKind = "error"; }
     S.busy = false; showView();
   }
@@ -763,10 +885,11 @@
   /* 고치는 화면은 한 번에 한 가지만 보여 줍니다.
      - 글쓰기: 새로 쓸 글 하나만.
      - 폴더 오른쪽 '수정'(또는 폴더 추가): 그 폴더와 그 안의 글만. */
-  function startNew() {
+  function startNew(folderIndex) {
     S.note = ""; S.draft = clone(S.data); S.newFiles = [];
     if (!S.draft.folders.length) S.draft.folders.push({ name: FIRST_FOLDER, items: [] });
-    S.scope = { type: "new", folder: 0, item: { title: "", url: "", body: "", files: [] } };
+    var into = folderIndex > 0 && folderIndex < S.draft.folders.length ? folderIndex : 0;
+    S.scope = { type: "new", folder: into, item: { title: "", url: "", body: "", files: [] } };
     S.focusNew = true;
     showEdit();
   }
@@ -786,6 +909,7 @@
   // 글 하나를 고치는 칸: 제목, 링크, 내용, 첨부파일, 저장.
   function itemRow(it, onSave, onDelete) {
     var row = el("div", "edit-item");
+    row._item = it;   // 파일을 이 칸에 끌어다 놓으면 이 글에 붙습니다.
     var t = input("text", nid("title"), it.title, "제목", "제목");
     var u = input("text", nid("url"), it.url, "링크 (https://...) 없으면 비워 두기", "링크");
     var n = input("textarea", nid("body"), it.body, "글 내용 (없으면 비워 두기)", "글 내용");
@@ -811,6 +935,7 @@
     var pickBtn = btn("파일 첨부 (" + it.files.length + "/" + MAX_FILES + ")", "btn ghost", function () { pick.click(); });
     pickBtn.disabled = S.busy || it.files.length >= MAX_FILES;
     pick.addEventListener("change", function () { if (pick.files && pick.files.length) attach(it, Array.prototype.slice.call(pick.files)); });
+    tools.appendChild(el("span", "drop-hint", "파일을 이 칸에 끌어다 놓아도 붙습니다"));
     tools.appendChild(pick); tools.appendChild(pickBtn);
     if (onDelete) tools.appendChild(btn("지우기", "btn ghost danger", onDelete));
     var one = btn("저장", "btn", onSave);
@@ -927,8 +1052,9 @@
     S.busy = false; showEdit();
   }
 
-  // 보기 화면의 '파일 올리기': 고른 파일(최대 MAX_FILES 개)을 글 하나로 묶어 첫 폴더에 올리고 저장까지 합니다.
-  async function quickUpload(files) {
+  // 보기 화면의 '파일 올리기': 고른 파일(최대 MAX_FILES 개)을 글 하나로 묶어 올리고 저장까지 합니다.
+  // 폴더를 자세히 보는 화면에서는 그 폴더에, 전체 화면에서는 첫 폴더에 들어갑니다.
+  async function quickUpload(files, folderIndex) {
     if (S.busy) return;
     var skipped = Math.max(0, files.length - MAX_FILES);
     files = files.slice(0, MAX_FILES);
@@ -938,7 +1064,8 @@
       if (r.error) throw r.error;
       var data = clone(S.data);
       if (!data.folders.length) data.folders.push({ name: FIRST_FOLDER, items: [] });
-      data.folders[0].items.unshift({ title: "", url: "", body: "", files: r.done });
+      var into = folderIndex > 0 && folderIndex < data.folders.length ? folderIndex : 0;
+      data.folders[into].items.unshift({ title: "", url: "", body: "", files: r.done });
       await B.save(data);
       S.data = data;
       S.note = skipped ? "파일은 글 하나에 " + MAX_FILES + "개까지라 앞의 " + MAX_FILES + "개만 올렸습니다." : "파일을 올렸습니다. 제목이나 글을 덧붙이려면 폴더 오른쪽 '수정'을 누르세요.";
@@ -1062,6 +1189,58 @@
     if (LOCKED && !B.opened()) { openGate(enter, null); return; }
     enter();
   }
+
+  /* ---------- 컴퓨터의 파일을 끌어다 놓아 첨부하기 (로그인한 주인만) ----------
+     - 글 쓰는 칸 위에 놓으면: 그 글에 붙습니다.
+     - 폴더 카드 위에 놓으면: 그 폴더에 새 글로 올라갑니다.
+     - 폴더를 자세히 보는 화면에 놓으면: 그 폴더에, 그 밖의 자리에 놓으면 첫 폴더에 올라갑니다. */
+  var hot = null;
+  function setHot(node) {
+    if (hot === node) return;
+    if (hot) hot.classList.remove("drop-hot");
+    hot = node;
+    if (hot) hot.classList.add("drop-hot");
+  }
+  function hasFiles(ev) {
+    var t = ev.dataTransfer && ev.dataTransfer.types;
+    return !!t && Array.prototype.indexOf.call(t, "Files") >= 0;
+  }
+  function dropTarget(ev) {
+    if (!HAS || !S.data || !B.canEdit() || !hasFiles(ev)) return null;
+    var node = ev.target && ev.target.closest ? ev.target : null;
+    if (S.draft) {
+      var row = node && node.closest(".edit-item");
+      if (!row && S.scope && S.scope.type === "new") row = root.querySelector(".edit-item");
+      return row && row._item ? { node: row, item: row._item } : { node: null };
+    }
+    var detail = detailIndex();
+    if (detail !== null) return { node: root, folder: detail };
+    var card = node && node.closest(".folder");
+    if (card && card.parentNode && card.parentNode.classList.contains("folders")) return { node: card, folder: Number(card.dataset.index) };
+    return { node: root, folder: 0 };
+  }
+  document.addEventListener("dragover", function (ev) {
+    var t = dropTarget(ev);
+    if (!t) return;
+    ev.preventDefault();   // 브라우저가 파일을 새 창으로 열어 버리지 않게 합니다.
+    ev.dataTransfer.dropEffect = t.node && !S.busy ? "copy" : "none";
+    setHot(S.busy ? null : t.node);
+  });
+  document.addEventListener("dragleave", function (ev) { if (!ev.relatedTarget) setHot(null); });
+  document.addEventListener("drop", function (ev) {
+    var t = dropTarget(ev);
+    setHot(null);
+    if (!t) return;
+    ev.preventDefault();
+    var files = Array.prototype.slice.call((ev.dataTransfer && ev.dataTransfer.files) || []);
+    if (!files.length || S.busy || !t.node) return;
+    if (t.item) attach(t.item, files); else quickUpload(files, t.folder);
+  });
+
+  // 폴더 이름을 누르거나 뒤로 가기를 누르면 화면을 바꿉니다. 글을 고치는 중에는 그대로 둡니다.
+  window.addEventListener("hashchange", function () {
+    if (HAS && S.data && !S.draft && !S.busy) { S.note = ""; showView(); window.scrollTo(0, 0); }
+  });
 
   start();
 })();
