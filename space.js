@@ -6,14 +6,14 @@
   "use strict";
 
   var root = document.getElementById("space");
-  if (!root) return;
+  var HAS = !!root;   // 카테고리 페이지가 아니면(첫 화면, 과제제출) 맨 위 자물쇠 버튼만 씁니다.
   var CFG = window.SITE_CONFIG || {};
   var URL_ = CFG.scriptUrl || "";
   var GH = CFG.github || null;
   var GH_API = (GH && GH.api) || "https://api.github.com";
-  var SPACE = root.dataset.space;
-  var LOCKED = root.dataset.mode === "locked";
-  var FIRST_FOLDER = root.dataset.firstFolder || "";
+  var SPACE = HAS ? root.dataset.space : "";
+  var LOCKED = HAS && root.dataset.mode === "locked";
+  var FIRST_FOLDER = (HAS && root.dataset.firstFolder) || "";
   var ITER = 400000;
   var MIN_LEN = 12;
   var MAX_FILE = 10 * 1024 * 1024;
@@ -285,14 +285,14 @@
     },
     drop: function (ids) { ids.forEach(function (id) { ghDelete("data/files/" + id + ".bin").catch(function () {}); }); },
 
-    gate: async function (done) {
+    gate: async function (done, onCancel, box) {
       var found = await ghReadText("data/auth.json");
       var auth = found ? JSON.parse(found.text) : null;
       var first = !auth;
       var hasLocal = !!readStore("local", "ezsci-gh-token");
       var f = gateShell(first ? "비밀번호 정하기" : "잠긴 공간입니다",
         first ? "잠긴 공간을 처음 여는 것입니다. 깃허브 토큰을 넣고, 앞으로 쓸 비밀번호를 정해 주세요. 잠긴 공간 세 곳이 같은 비밀번호를 씁니다."
-              : "비밀번호를 입력하면 열립니다.");
+              : "비밀번호를 입력하면 열립니다.", box);
       var tok = input("password", nid("tok"), "", "github_pat_...");
       var a = input("password", nid("pw")), b = input("password", nid("pw"));
       if (first) f.body.appendChild(field("깃허브 토큰", tok, tokenHelp()));
@@ -300,7 +300,7 @@
       if (first) f.body.appendChild(field("한 번 더 입력", b));
       if (!first && !hasLocal) f.body.appendChild(field("깃허브 토큰 (선택)", tok, "이 기기에서 글을 쓰거나 고치려면 넣어 주세요. 비워 두면 읽기만 할 수 있습니다."));
 
-      f.finish(first ? "이 비밀번호로 잠그기" : "열기", null, async function (say) {
+      f.finish(first ? "이 비밀번호로 잠그기" : "열기", onCancel || null, async function (say) {
         var token = tok.value.trim();
         if (first) {
           if (!token) return say("깃허브 토큰을 넣어 주세요.", "error");
@@ -377,8 +377,9 @@
     return s;
   }
   // 비밀번호·토큰 입력 카드의 공통 틀. finish() 에 넘긴 함수가 true 를 돌려주면 끝난 것입니다.
-  function gateShell(title, sub) {
-    clear();
+  function gateShell(title, sub, box) {
+    var host = box || root;
+    host.textContent = "";
     var form = el("form", "card lock-card");
     form.noValidate = true;
     form.appendChild(lockIcon());
@@ -386,7 +387,7 @@
     form.appendChild(el("p", "sub", sub));
     var body = el("div", "lock-fields");
     form.appendChild(body);
-    root.appendChild(form);
+    host.appendChild(form);
     return {
       body: body,
       finish: function (label, onCancel, run) {
@@ -431,6 +432,7 @@
   }
   function lockNow() {
     B.lock(); S.note = "";
+    paintLock();
     if (LOCKED) { S.data = null; start(); } else showView();
   }
   var ERRORS = {
@@ -656,13 +658,64 @@
     try {
       S.data = await B.load();
       showView();
+      paintLock();
     } catch (e) {
       if (e && e.message === "auth" && LOCKED) { B.lock(); start(); return; }
       message("내용을 불러오지 못했어요", "인터넷 연결을 확인하고 새로고침해 주세요.");
     }
   }
 
+  /* ---------- 맨 위 자물쇠 버튼: 어느 화면에서든 한 번 열면 잠긴 카테고리 세 곳이 모두 열립니다 ---------- */
+  var lockBtn = document.getElementById("site-lock");
+  var ICON_LOCKED = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>';
+  var ICON_OPEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 7.6-1.7"/></svg>';
+  function paintLock() {
+    if (!lockBtn || !GHS.ready() || !(window.crypto && crypto.subtle)) return;
+    var open = GHS.opened();
+    lockBtn.hidden = false;
+    lockBtn.innerHTML = open ? ICON_OPEN : ICON_LOCKED;
+    lockBtn.appendChild(el("span", null, open ? "잠그기" : "열기"));
+    lockBtn.setAttribute("aria-label", open ? "잠긴 공간 잠그기" : "잠긴 공간 열기");
+    lockBtn.classList.toggle("open", open);
+  }
+  function openLockDialog() {
+    var back = el("div", "modal");
+    var box = el("div", "modal-box");
+    back.appendChild(box);
+    function close() { back.remove(); document.removeEventListener("keydown", onKey); lockBtn.focus(); }
+    function onKey(ev) { if (ev.key === "Escape") close(); }
+    back.addEventListener("click", function (ev) { if (ev.target === back) close(); });
+    document.addEventListener("keydown", onKey);
+    var wait = el("div", "empty");
+    wait.appendChild(el("strong", null, "확인하는 중입니다"));
+    wait.appendChild(document.createTextNode("잠시만 기다려 주세요."));
+    box.appendChild(wait);
+    document.body.appendChild(back);
+    GHS.gate(function () { close(); paintLock(); }, close, box).then(function () {
+      var first = box.querySelector("input"); if (first) first.focus();
+    }).catch(function () {
+      box.textContent = "";
+      var err = el("div", "empty");
+      err.appendChild(el("strong", null, "저장소에 연결하지 못했어요"));
+      err.appendChild(document.createTextNode("인터넷 연결을 확인하고 다시 눌러 주세요."));
+      box.appendChild(err);
+      box.appendChild(btn("닫기", "btn ghost", close));
+    });
+  }
+  if (lockBtn) lockBtn.addEventListener("click", function () {
+    if (GHS.opened()) {
+      GHS.lock(); paintLock();
+      if (LOCKED) { S.data = null; S.note = ""; start(); }
+      return;
+    }
+    if (LOCKED) { var first = root.querySelector("input"); if (first) first.focus(); return; }
+    openLockDialog();
+  });
+
   async function start() {
+    if (GHS.ready() && window.crypto && crypto.subtle) await GHS.restore();
+    paintLock();
+    if (!HAS) return;
     if (!B.ready()) {
       if (LOCKED) message("아직 준비 중입니다", "저장소 연결이 끝나면 여기에서 비밀번호를 정하고 사용할 수 있습니다.");
       else message("아직 올라온 자료가 없어요", "준비되는 대로 여기에 올라옵니다.");
