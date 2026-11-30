@@ -130,6 +130,12 @@
       })
     };
   }
+  function isEmptyItem(it) { return !it.title.trim() && !it.url && !it.body.trim() && !it.files.length; }
+  // 아무것도 적지 않고 파일도 없는 빈 글은 저장하지 않습니다.
+  function withoutEmpty(d) {
+    d.folders.forEach(function (f) { f.items = f.items.filter(function (it) { return !isEmptyItem(it); }); });
+    return d;
+  }
   function fileIds(d) {
     var ids = [];
     d.folders.forEach(function (f) { f.items.forEach(function (it) { (it.files || []).forEach(function (x) { ids.push(x.id); }); }); });
@@ -566,10 +572,13 @@
         f.items.forEach(function (it) {
           var li = el("li", "item-row");
           var url = safeUrl(it.url);
-          var head = el(url ? "a" : "div", "item-title");
-          if (url) { head.href = url; head.target = "_blank"; head.rel = "noopener noreferrer"; }
-          head.appendChild(el("strong", null, it.title || url || (it.files[0] && it.files[0].name) || "제목 없음"));
-          li.appendChild(head);
+          // 제목도 링크도 없으면 제목 줄을 만들지 않습니다. 파일만 올린 글은 파일만 보입니다.
+          if (it.title || url) {
+            var head = el(url ? "a" : "div", "item-title");
+            if (url) { head.href = url; head.target = "_blank"; head.rel = "noopener noreferrer"; }
+            head.appendChild(el("strong", null, it.title || url));
+            li.appendChild(head);
+          }
           if (it.body) {
             var bodyEl = el("p", "item-body", it.body);
             li.appendChild(bodyEl);
@@ -729,8 +738,8 @@
   async function saveNew() {
     if (S.busy) return;
     var sc = S.scope, it = sc.item;
-    if (!it.title.trim() && !it.body.trim() && !it.url && !it.files.length) {
-      S.note = "제목이나 내용을 적어 주세요."; S.noteKind = "error"; showEdit(); return;
+    if (isEmptyItem(it)) {
+      S.note = "글을 적거나 파일을 붙여 주세요."; S.noteKind = "error"; showEdit(); return;
     }
     var list = S.draft.folders[sc.folder].items;
     list.unshift(it);
@@ -766,7 +775,6 @@
     S.busy = true; S.noteKind = "";
     var r = await uploadMany(files, function (n, total) { S.note = "파일을 올리는 중입니다 (" + n + "/" + total + "). 창을 닫지 마세요."; showEdit(); });
     r.done.forEach(function (meta) { it.files.push(meta); S.newFiles.push(meta.id); });
-    if (!it.title && r.done.length) it.title = r.done[0].name;
     if (r.error) { S.note = uploadError(r.error); S.noteKind = "error"; }
     else if (skipped) { S.note = "파일은 글 하나에 " + MAX_FILES + "개까지 붙일 수 있어 " + skipped + "개는 올리지 않았습니다. 저장을 눌러야 반영됩니다."; S.noteKind = "error"; }
     else { S.note = "파일을 올렸습니다. 저장을 눌러야 반영됩니다."; S.noteKind = "ok"; }
@@ -784,10 +792,10 @@
       if (r.error) throw r.error;
       var data = clone(S.data);
       if (!data.folders.length) data.folders.push({ name: FIRST_FOLDER, items: [] });
-      data.folders[0].items.unshift({ title: r.done[0].name, url: "", body: "", files: r.done });
+      data.folders[0].items.unshift({ title: "", url: "", body: "", files: r.done });
       await B.save(data);
       S.data = data;
-      S.note = skipped ? "파일은 글 하나에 " + MAX_FILES + "개까지라 앞의 " + MAX_FILES + "개만 올렸습니다." : "파일을 올렸습니다. 제목이나 폴더는 폴더 오른쪽 '수정'에서 바꿀 수 있습니다.";
+      S.note = skipped ? "파일은 글 하나에 " + MAX_FILES + "개까지라 앞의 " + MAX_FILES + "개만 올렸습니다." : "파일을 올렸습니다. 제목이나 글을 덧붙이려면 폴더 오른쪽 '수정'을 누르세요.";
       S.noteKind = skipped ? "error" : "ok";
     } catch (e) {
       if (r.done.length && B.canEdit()) B.drop(r.done.map(function (m) { return m.id; }));
@@ -801,7 +809,7 @@
     if (S.busy) return false;
     S.busy = true; S.note = "저장하는 중입니다."; S.noteKind = ""; showEdit();
     try {
-      var data = normalize(S.draft);
+      var data = withoutEmpty(normalize(S.draft));
       await B.save(data);
       var keep = fileIds(data);
       B.drop(fileIds(S.data).concat(S.newFiles).filter(function (id, i, all) { return keep.indexOf(id) < 0 && all.indexOf(id) === i; }));
