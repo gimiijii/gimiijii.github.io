@@ -1,23 +1,25 @@
 /* 카테고리 내용 보기와 고치기.
-   - 공개 카테고리: 누구나 읽고, 비밀번호를 넣은 사람만 고칩니다.
-   - 잠긴 카테고리: 글과 파일을 이 브라우저에서 비밀번호로 암호화한 뒤 저장합니다.
+   - 공개 카테고리: 누구나 읽고, 비밀번호를 넣은 사람만 고칩니다. 저장은 구글 Apps Script.
+   - 잠긴 카테고리: 글과 파일을 이 브라우저에서 비밀번호로 암호화한 뒤 깃허브 저장소에 저장합니다.
    비밀번호는 이 페이지 밖으로 나가지 않습니다. */
 (function () {
   "use strict";
 
   var root = document.getElementById("space");
   if (!root) return;
-  var URL_ = (window.SITE_CONFIG && window.SITE_CONFIG.scriptUrl) || "";
+  var CFG = window.SITE_CONFIG || {};
+  var URL_ = CFG.scriptUrl || "";
+  var GH = CFG.github || null;
+  var GH_API = (GH && GH.api) || "https://api.github.com";
   var SPACE = root.dataset.space;
   var LOCKED = root.dataset.mode === "locked";
   var FIRST_FOLDER = root.dataset.firstFolder || "";
   var ITER = 400000;
   var MIN_LEN = 12;
   var MAX_FILE = 10 * 1024 * 1024;
-  var SESSION_KEY = "ezsci-auth";
 
-  var A = { key: null, token: null };
-  var S = { data: null, draft: null, busy: false, note: "", noteKind: "", newFiles: [], gate: false };
+  var A = { key: null, token: null, gh: null };   // key: 암호화 열쇠, token: Apps Script 확인값, gh: 깃허브 토큰
+  var S = { data: null, draft: null, busy: false, note: "", noteKind: "", newFiles: [], sha: null };
   var uid = 0;
   function nid(p) { uid += 1; return p + "-" + uid; }
 
@@ -34,11 +36,11 @@
     if (fn) b.addEventListener("click", fn);
     return b;
   }
-  function field(labelText, input, hint) {
+  function field(labelText, inputEl, hint) {
     var f = el("div", "field");
     var l = el("label", null, labelText);
-    l.htmlFor = input.id;
-    f.appendChild(l); f.appendChild(input);
+    l.htmlFor = inputEl.id;
+    f.appendChild(l); f.appendChild(inputEl);
     if (hint) f.appendChild(el("span", "hint", hint));
     return f;
   }
@@ -57,7 +59,7 @@
     return btoa(s);
   }
   function fromB64(str) {
-    var bin = atob(str), out = new Uint8Array(bin.length);
+    var bin = atob(String(str).replace(/\s/g, "")), out = new Uint8Array(bin.length);
     for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
     return out;
   }
@@ -66,58 +68,43 @@
     for (var i = 0; i < bytes.length; i++) s += (bytes[i] < 16 ? "0" : "") + bytes[i].toString(16);
     return s;
   }
+  function utf8(text) { return new TextEncoder().encode(text); }
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function safeUrl(u) { return /^https?:\/\//i.test(u || "") ? u : ""; }
   function sizeText(n) {
     if (!(n > 0)) return "";
     return n >= 1048576 ? (n / 1048576).toFixed(1) + "MB" : Math.max(1, Math.round(n / 1024)) + "KB";
   }
+  function store(kind) { try { return kind === "local" ? localStorage : sessionStorage; } catch (e) { return null; } }
+  function readStore(kind, key) { try { return JSON.parse(store(kind).getItem(key) || "null"); } catch (e) { return null; } }
+  function writeStore(kind, key, value) { try { store(kind).setItem(key, JSON.stringify(value)); } catch (e) {} }
+  function dropStore(kind, key) { try { store(kind).removeItem(key); } catch (e) {} }
 
-  async function api(body) {
-    var res = await fetch(URL_, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify(body)
-    });
-    return res.json();
-  }
-
-  /* ---------- password, key, session ---------- */
+  /* ---------- crypto ---------- */
   async function derive(password, salt, iter) {
-    var base = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+    var base = await crypto.subtle.importKey("raw", utf8(password), "PBKDF2", false, ["deriveBits"]);
     var bits = new Uint8Array(await crypto.subtle.deriveBits(
       { name: "PBKDF2", hash: "SHA-256", salt: salt, iterations: iter }, base, 512));
     return { raw: bits.slice(0, 32), token: hex(bits.slice(32)) };
   }
-  async function setAuth(raw, token) {
-    A.key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
-    A.token = token;
-    // 같은 탭에서 카테고리를 옮겨 다닐 때 다시 묻지 않도록, 탭을 닫으면 사라지는 곳에만 둡니다.
-    try { sessionStorage.setItem(SESSION_KEY, JSON.stringify({ k: toB64(raw), t: token })); } catch (e) {}
-  }
-  function clearAuth() {
-    A.key = null; A.token = null;
-    try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {}
-  }
-  async function loadSession() {
-    try {
-      var s = JSON.parse(sessionStorage.getItem(SESSION_KEY) || "null");
-      if (s && s.k && s.t) {
-        A.key = await crypto.subtle.importKey("raw", fromB64(s.k), "AES-GCM", false, ["encrypt", "decrypt"]);
-        A.token = s.t;
-      }
-    } catch (e) { A.key = null; A.token = null; }
-  }
-  async function encryptBytes(bytes) {
+  function importKey(raw) { return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]); }
+  async function encryptBytes(bytes, key) {
     var iv = crypto.getRandomValues(new Uint8Array(12));
-    var ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, A.key, bytes);
+    var ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, key || A.key, bytes);
     return { iv: toB64(iv), bytes: new Uint8Array(ct) };
   }
-  async function decryptBytes(iv, bytes) {
-    return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64(iv) }, A.key, bytes));
+  async function decryptBytes(iv, bytes, key) {
+    return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64(iv) }, key || A.key, bytes));
+  }
+  async function sealJson(obj, key) {
+    var s = await encryptBytes(utf8(JSON.stringify(obj)), key);
+    return { iv: s.iv, ct: toB64(s.bytes) };
+  }
+  async function openJson(box, key) {
+    return JSON.parse(new TextDecoder().decode(await decryptBytes(box.iv, fromB64(box.ct), key)));
   }
 
-  /* ---------- data ---------- */
+  /* ---------- data shape ---------- */
   function blank() { return { folders: [{ name: FIRST_FOLDER, items: [] }] }; }
   function normalize(d) {
     var folders = Array.isArray(d && d.folders) ? d.folders : [];
@@ -146,30 +133,233 @@
   }
   function countItems(d) { return d.folders.reduce(function (n, f) { return n + f.items.length; }, 0); }
 
-  // 내용을 불러옵니다. 잠긴 카테고리에서 열쇠가 맞지 않으면 "auth" 를 던집니다.
-  async function loadData() {
-    var body = { action: "spaceGet", space: SPACE };
-    if (LOCKED) body.token = A.token;
-    var res = await api(body);
-    if (!res || !res.ok) throw new Error(res && res.error === "auth" ? "auth" : "load");
-    if (!res.exists) return blank();
-    if (!LOCKED) return normalize(res.data);
-    var pt = await decryptBytes(res.iv, fromB64(res.ct));
-    return normalize(JSON.parse(new TextDecoder().decode(pt)));
+  /* =====================================================================
+     저장소 1: 구글 Apps Script (공개 카테고리)
+     ===================================================================== */
+  async function api(body) {
+    var res = await fetch(URL_, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(body)
+    });
+    return res.json();
   }
-  async function storeData(data) {
-    var body = { action: "spaceSet", space: SPACE, token: A.token };
-    if (LOCKED) {
-      var sealed = await encryptBytes(new TextEncoder().encode(JSON.stringify(data)));
-      body.iv = sealed.iv; body.ct = toB64(sealed.bytes);
-    } else {
-      body.data = data;
+  var AS = {
+    ready: function () { return !!URL_; },
+    canEdit: function () { return !!A.token; },
+    opened: function () { return true; },
+    restore: async function () { var s = readStore("session", "ezsci-as"); if (s && s.t) A.token = s.t; },
+    lock: function () { A.token = null; dropStore("session", "ezsci-as"); },
+    load: async function () {
+      var res = await api({ action: "spaceGet", space: SPACE });
+      if (!res || !res.ok) throw new Error("fail");
+      return res.exists ? normalize(res.data) : blank();
+    },
+    save: async function (data) {
+      var res = await api({ action: "spaceSet", space: SPACE, token: A.token, data: data });
+      if (!res || !res.ok) throw new Error(res && res.error === "auth" ? "auth" : "fail");
+    },
+    upload: async function (file, bytes) {
+      var res = await api({ action: "fileUp", space: SPACE, token: A.token, name: file.name, mimeType: file.type, data: toB64(bytes) });
+      if (!res || !res.ok) throw new Error(res && (res.error === "share" || res.error === "auth") ? res.error : "fail");
+      return { id: res.id, url: res.url, name: file.name, size: file.size, type: file.type };
+    },
+    drop: function (ids) { ids.forEach(function (id) { api({ action: "fileDel", id: id, token: A.token }).catch(function () {}); }); },
+    gate: async function (done, onCancel) {
+      var meta = await api({ action: "authMeta" });
+      if (!meta || !meta.ok) throw new Error("fail");
+      var first = !meta.exists;
+      var f = gateShell(first ? "관리 비밀번호 정하기" : "관리자 확인",
+        first ? "공개 카테고리를 고칠 때 쓸 비밀번호를 정해 주세요." : "비밀번호를 입력하면 이 카테고리를 고칠 수 있습니다.");
+      var a = input("password", nid("pw")), b = input("password", nid("pw"));
+      f.body.appendChild(field(first ? "새 비밀번호" : "비밀번호", a, first ? MIN_LEN + "자 이상" : ""));
+      if (first) f.body.appendChild(field("한 번 더 입력", b));
+      f.finish(first ? "이 비밀번호로 정하기" : "열기", onCancel, async function (say) {
+        if (first && a.value.length < MIN_LEN) return say("비밀번호를 " + MIN_LEN + "자 이상으로 정해 주세요.", "error");
+        if (first && a.value !== b.value) return say("두 비밀번호가 서로 다릅니다.", "error");
+        if (!a.value) return say("비밀번호를 입력해 주세요.", "error");
+        say("확인하는 중입니다.");
+        var salt = first ? crypto.getRandomValues(new Uint8Array(16)) : fromB64(meta.salt);
+        var iter = first ? ITER : meta.iter;
+        var d = await derive(a.value, salt, iter);
+        var res = first
+          ? await api({ action: "authCreate", salt: toB64(salt), iter: iter, token: d.token })
+          : await api({ action: "authCheck", token: d.token });
+        if (res && res.ok) { A.token = d.token; writeStore("session", "ezsci-as", { t: d.token }); done(); return true; }
+        if (res && res.error === "auth") return say("비밀번호가 맞지 않습니다.", "error");
+        if (res && res.error === "exists") return say("이미 비밀번호가 정해져 있습니다. 새로고침한 뒤 입력해 주세요.", "error");
+        say("확인하지 못했습니다. 잠시 뒤 다시 시도해 주세요.", "error");
+      });
     }
-    return api(body);
+  };
+
+  /* =====================================================================
+     저장소 2: 깃허브 저장소의 data 브랜치 (잠긴 카테고리)
+     - data/auth.json           : 비밀번호 확인용 값 (비밀번호 자체는 아닙니다)
+     - data/space-이름.json      : 암호화된 내용
+     - data/files/아이디.bin     : 암호화된 파일
+     ===================================================================== */
+  function ghUrl(path) { return GH_API + "/repos/" + GH.owner + "/" + GH.repo + (path ? "/contents/" + path : ""); }
+  async function ghFetch(url, opts, token) {
+    var o = opts || {};
+    var headers = { "Accept": o.raw ? "application/vnd.github.raw+json" : "application/vnd.github+json" };
+    var t = token === undefined ? A.gh : token;
+    if (t) headers["Authorization"] = "Bearer " + t;
+    var init = { method: o.method || "GET", headers: headers, cache: "no-store" };
+    if (o.body) { headers["Content-Type"] = "application/json"; init.body = JSON.stringify(o.body); }
+    var res = await fetch(url, init);
+    if (res.status === 401 || (res.status === 403 && o.method)) throw new Error("token");
+    if (res.status === 409 || res.status === 422) throw new Error("conflict");
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error("fail");
+    return res;
   }
-  function dropFiles(ids) {
-    ids.forEach(function (id) { api({ action: "fileDel", id: id, token: A.token }).catch(function () {}); });
+  // 파일 하나의 글자 내용과 버전값(sha)을 가져옵니다. 없으면 null.
+  async function ghReadText(path) {
+    var res = await ghFetch(ghUrl(path) + "?ref=" + encodeURIComponent(GH.branch));
+    if (!res) return null;
+    var j = await res.json();
+    if (j.content) return { sha: j.sha, text: new TextDecoder().decode(fromB64(j.content)) };
+    var raw = await ghFetch(ghUrl(path) + "?ref=" + encodeURIComponent(GH.branch), { raw: true });
+    return { sha: j.sha, text: raw ? await raw.text() : "" };
   }
+  async function ghWrite(path, b64, sha, token) {
+    var body = { message: "Update site data", content: b64, branch: GH.branch };
+    if (sha) body.sha = sha;
+    var res = await ghFetch(ghUrl(path), { method: "PUT", body: body }, token);
+    if (!res) throw new Error("token");   // 쓰기에서 404는 권한이 없다는 뜻입니다.
+    var j = await res.json();
+    return j.content && j.content.sha;
+  }
+  async function ghDelete(path) {
+    var res = await ghFetch(ghUrl(path) + "?ref=" + encodeURIComponent(GH.branch));
+    if (!res) return;
+    var j = await res.json();
+    await ghFetch(ghUrl(path), { method: "DELETE", body: { message: "Remove site file", sha: j.sha, branch: GH.branch } });
+  }
+  async function ghCheckToken(token) {
+    var res = await ghFetch(ghUrl(""), {}, token);
+    if (!res) throw new Error("token");
+  }
+  async function rememberGh(raw, token, key) {
+    writeStore("session", "ezsci-gh", { k: toB64(raw), g: token || "" });
+    if (token) writeStore("local", "ezsci-gh-token", await sealJson({ g: token }, key));
+  }
+  function tokenHelp() {
+    return "깃허브에서 만든 토큰(github_pat_...)을 붙여 넣습니다. 이 기기에는 비밀번호로 암호화해서 보관합니다.";
+  }
+
+  var GHS = {
+    ready: function () { return !!(GH && GH.owner && GH.repo && GH.branch); },
+    canEdit: function () { return !!A.gh; },
+    opened: function () { return !!A.key; },
+    restore: async function () {
+      var s = readStore("session", "ezsci-gh");
+      if (s && s.k) { try { A.key = await importKey(fromB64(s.k)); A.gh = s.g || null; } catch (e) { A.key = null; A.gh = null; } }
+    },
+    lock: function () { A.key = null; A.gh = null; dropStore("session", "ezsci-gh"); },
+    forgetToken: function () {
+      A.gh = null; dropStore("local", "ezsci-gh-token");
+      var s = readStore("session", "ezsci-gh"); if (s) { s.g = ""; writeStore("session", "ezsci-gh", s); }
+    },
+    load: async function () {
+      var f = await ghReadText("data/space-" + SPACE + ".json");
+      S.sha = f ? f.sha : null;
+      if (!f) return blank();
+      try { return normalize(await openJson(JSON.parse(f.text))); } catch (e) { throw new Error("auth"); }
+    },
+    save: async function (data) {
+      var box = await sealJson(data);
+      S.sha = await ghWrite("data/space-" + SPACE + ".json", toB64(utf8(JSON.stringify(box))), S.sha);
+    },
+    upload: async function (file, bytes) {
+      var sealed = await encryptBytes(bytes);
+      var id = hex(crypto.getRandomValues(new Uint8Array(16)));
+      await ghWrite("data/files/" + id + ".bin", toB64(sealed.bytes), null);
+      return { id: id, iv: sealed.iv, name: file.name, size: file.size, type: file.type };
+    },
+    download: async function (file) {
+      var res = await ghFetch(ghUrl("data/files/" + file.id + ".bin") + "?ref=" + encodeURIComponent(GH.branch), { raw: true });
+      if (!res) throw new Error("fail");
+      return decryptBytes(file.iv, new Uint8Array(await res.arrayBuffer()));
+    },
+    drop: function (ids) { ids.forEach(function (id) { ghDelete("data/files/" + id + ".bin").catch(function () {}); }); },
+
+    gate: async function (done) {
+      var found = await ghReadText("data/auth.json");
+      var auth = found ? JSON.parse(found.text) : null;
+      var first = !auth;
+      var hasLocal = !!readStore("local", "ezsci-gh-token");
+      var f = gateShell(first ? "비밀번호 정하기" : "잠긴 공간입니다",
+        first ? "잠긴 공간을 처음 여는 것입니다. 깃허브 토큰을 넣고, 앞으로 쓸 비밀번호를 정해 주세요. 잠긴 공간 세 곳이 같은 비밀번호를 씁니다."
+              : "비밀번호를 입력하면 열립니다.");
+      var tok = input("password", nid("tok"), "", "github_pat_...");
+      var a = input("password", nid("pw")), b = input("password", nid("pw"));
+      if (first) f.body.appendChild(field("깃허브 토큰", tok, tokenHelp()));
+      f.body.appendChild(field(first ? "새 비밀번호" : "비밀번호", a, first ? MIN_LEN + "자 이상. 잊어버리면 내용을 되찾을 수 없습니다." : ""));
+      if (first) f.body.appendChild(field("한 번 더 입력", b));
+      if (!first && !hasLocal) f.body.appendChild(field("깃허브 토큰 (선택)", tok, "이 기기에서 글을 쓰거나 고치려면 넣어 주세요. 비워 두면 읽기만 할 수 있습니다."));
+
+      f.finish(first ? "이 비밀번호로 잠그기" : "열기", null, async function (say) {
+        var token = tok.value.trim();
+        if (first) {
+          if (!token) return say("깃허브 토큰을 넣어 주세요.", "error");
+          if (a.value.length < MIN_LEN) return say("비밀번호를 " + MIN_LEN + "자 이상으로 정해 주세요.", "error");
+          if (a.value !== b.value) return say("두 비밀번호가 서로 다릅니다.", "error");
+          say("정하는 중입니다.");
+          var salt = crypto.getRandomValues(new Uint8Array(16));
+          var d = await derive(a.value, salt, ITER);
+          var key = await importKey(d.raw);
+          var record = { salt: toB64(salt), iter: ITER, check: await sealJson({ ok: true }, key) };
+          try { await ghWrite("data/auth.json", toB64(utf8(JSON.stringify(record))), null, token); }
+          catch (e) {
+            return say(e.message === "token" ? "토큰이 맞지 않거나 이 저장소에 쓸 권한이 없습니다. 토큰을 다시 확인해 주세요."
+              : e.message === "conflict" ? "이미 비밀번호가 정해져 있습니다. 새로고침해 주세요." : "저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요.", "error");
+          }
+          A.key = key; A.gh = token; await rememberGh(d.raw, token, key);
+          S.note = "비밀번호를 정했습니다."; S.noteKind = "ok";
+          done(); return true;
+        }
+        if (!a.value) return say("비밀번호를 입력해 주세요.", "error");
+        say("여는 중입니다.");
+        var dd = await derive(a.value, fromB64(auth.salt), auth.iter);
+        var k = await importKey(dd.raw);
+        try { await openJson(auth.check, k); } catch (e) { return say("비밀번호가 맞지 않습니다.", "error"); }
+        var useToken = "";
+        if (hasLocal) {
+          try { useToken = (await openJson(readStore("local", "ezsci-gh-token"), k)).g || ""; } catch (e) { useToken = ""; }
+          writeStore("session", "ezsci-gh", { k: toB64(dd.raw), g: useToken });
+        } else {
+          if (token) {
+            try { await ghCheckToken(token); useToken = token; }
+            catch (e) { return say("토큰이 맞지 않습니다. 다시 확인하거나 비워 두고 열어 주세요.", "error"); }
+          }
+          await rememberGh(dd.raw, useToken, k);
+        }
+        A.key = k; A.gh = useToken || null;
+        done(); return true;
+      });
+    },
+
+    // 열려 있는 상태에서 이 기기에 토큰을 등록합니다.
+    tokenForm: function (done, onCancel) {
+      var f = gateShell("이 기기에서 고치기", "글을 쓰거나 파일을 올리려면 깃허브 토큰이 필요합니다.");
+      var tok = input("password", nid("tok"), "", "github_pat_...");
+      f.body.appendChild(field("깃허브 토큰", tok, tokenHelp()));
+      f.finish("등록", onCancel, async function (say) {
+        var token = tok.value.trim();
+        if (!token) return say("깃허브 토큰을 넣어 주세요.", "error");
+        say("확인하는 중입니다.");
+        try { await ghCheckToken(token); } catch (e) { return say("토큰이 맞지 않습니다. 다시 확인해 주세요.", "error"); }
+        A.gh = token;
+        writeStore("local", "ezsci-gh-token", await sealJson({ g: token }));
+        var s = readStore("session", "ezsci-gh"); if (s) { s.g = token; writeStore("session", "ezsci-gh", s); }
+        done(); return true;
+      });
+    }
+  };
+
+  var B = LOCKED ? GHS : AS;
 
   /* ---------- screens ---------- */
   function clear() { root.textContent = ""; }
@@ -186,70 +376,43 @@
     s.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>';
     return s;
   }
-  function status(form) {
-    var out = el("p", "notice"); out.hidden = true; out.setAttribute("role", "status");
-    form.appendChild(out);
-    return function (text, kind) { out.hidden = false; out.className = "notice" + (kind ? " " + kind : ""); out.textContent = text; };
-  }
-
-  // 비밀번호 입력 또는 처음 정하기. 끝나면 done() 을 부릅니다.
-  function gateForm(meta, done, onCancel) {
+  // 비밀번호·토큰 입력 카드의 공통 틀. finish() 에 넘긴 함수가 true 를 돌려주면 끝난 것입니다.
+  function gateShell(title, sub) {
+    clear();
     var form = el("form", "card lock-card");
     form.noValidate = true;
     form.appendChild(lockIcon());
-    var first = !meta.exists;
-    form.appendChild(el("h2", null, first ? "비밀번호 정하기" : (LOCKED ? "잠긴 공간입니다" : "관리자 확인")));
-    form.appendChild(el("p", "sub", first
-      ? "이 사이트를 처음 관리하는 것입니다. 앞으로 쓸 비밀번호를 정해 주세요. 잠긴 공간과 글 올리기에 같은 비밀번호를 씁니다."
-      : (LOCKED ? "비밀번호를 입력하면 열립니다." : "비밀번호를 입력하면 이 카테고리를 고칠 수 있습니다.")));
-    var a = input("password", nid("pw"));
-    var b = input("password", nid("pw"));
-    form.appendChild(field(first ? "새 비밀번호" : "비밀번호", a, first ? MIN_LEN + "자 이상. 잊어버리면 잠긴 공간의 내용을 되찾을 수 없습니다." : ""));
-    if (first) form.appendChild(field("한 번 더 입력", b));
-    var row = el("div", "vault-actions");
-    var go = el("button", "btn", first ? "이 비밀번호로 정하기" : "열기"); go.type = "submit";
-    row.appendChild(go);
-    if (onCancel) row.appendChild(btn("닫기", "btn ghost", onCancel));
-    form.appendChild(row);
-    var say = status(form);
-
-    form.addEventListener("submit", async function (ev) {
-      ev.preventDefault();
-      if (first) {
-        if (a.value.length < MIN_LEN) { say("비밀번호를 " + MIN_LEN + "자 이상으로 정해 주세요.", "error"); return; }
-        if (a.value !== b.value) { say("두 비밀번호가 서로 다릅니다.", "error"); return; }
-      } else if (!a.value) { say("비밀번호를 입력해 주세요.", "error"); return; }
-      go.disabled = true;
-      say(first ? "정하는 중입니다." : "확인하는 중입니다.");
-      try {
-        var salt = first ? crypto.getRandomValues(new Uint8Array(16)) : fromB64(meta.salt);
-        var iter = first ? ITER : meta.iter;
-        var d = await derive(a.value, salt, iter);
-        var res = first
-          ? await api({ action: "authCreate", salt: toB64(salt), iter: iter, token: d.token })
-          : await api({ action: "authCheck", token: d.token });
-        if (res && res.ok) { await setAuth(d.raw, d.token); done(); return; }
-        if (res && res.error === "auth") say("비밀번호가 맞지 않습니다.", "error");
-        else if (res && res.error === "exists") say("이미 비밀번호가 정해져 있습니다. 새로고침한 뒤 입력해 주세요.", "error");
-        else say("확인하지 못했습니다. 잠시 뒤 다시 시도해 주세요.", "error");
-      } catch (e) {
-        say("확인하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.", "error");
+    form.appendChild(el("h2", null, title));
+    form.appendChild(el("p", "sub", sub));
+    var body = el("div", "lock-fields");
+    form.appendChild(body);
+    root.appendChild(form);
+    return {
+      body: body,
+      finish: function (label, onCancel, run) {
+        var row = el("div", "vault-actions");
+        var go = el("button", "btn", label); go.type = "submit";
+        row.appendChild(go);
+        if (onCancel) row.appendChild(btn("닫기", "btn ghost", onCancel));
+        form.appendChild(row);
+        var out = el("p", "notice"); out.hidden = true; out.setAttribute("role", "status");
+        form.appendChild(out);
+        function say(text, kind) { out.hidden = false; out.className = "notice" + (kind ? " " + kind : ""); out.textContent = text; }
+        form.addEventListener("submit", async function (ev) {
+          ev.preventDefault();
+          go.disabled = true;
+          var ok = false;
+          try { ok = await run(say); }
+          catch (e) { say("확인하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.", "error"); }
+          if (ok !== true) go.disabled = false;
+        });
       }
-      go.disabled = false;
-    });
-    return form;
+    };
   }
-
   async function openGate(done, onCancel) {
     message("확인하는 중입니다", "잠시만 기다려 주세요.");
-    try {
-      var meta = await api({ action: "authMeta" });
-      if (!meta || !meta.ok) throw new Error("meta");
-      clear();
-      root.appendChild(gateForm(meta, done, onCancel));
-    } catch (e) {
-      message("저장소에 연결하지 못했어요", "인터넷 연결을 확인하고 새로고침해 주세요.");
-    }
+    try { await B.gate(done, onCancel); }
+    catch (e) { message("저장소에 연결하지 못했어요", "인터넷 연결을 확인하고 새로고침해 주세요."); }
   }
 
   function toolbar(label, buttons) {
@@ -267,8 +430,21 @@
     return p;
   }
   function lockNow() {
-    clearAuth(); S.note = ""; S.data = LOCKED ? null : S.data;
-    if (LOCKED) start(); else showView();
+    B.lock(); S.note = "";
+    if (LOCKED) { S.data = null; start(); } else showView();
+  }
+  var ERRORS = {
+    big: "파일이 10MB보다 큽니다. 용량을 줄이거나 드라이브 링크로 올려 주세요.",
+    share: "파일을 공개 링크로 만들지 못했습니다. 구글 계정이 링크 공유를 막고 있을 수 있어요.",
+    auth: "비밀번호 확인이 풀렸습니다. 잠그기를 누른 뒤 다시 열어 주세요.",
+    token: "깃허브 토큰이 만료되었거나 맞지 않습니다. '이 기기에서 고치기'로 새 토큰을 등록해 주세요.",
+    conflict: "다른 기기에서 먼저 내용이 바뀌었습니다. 쓰던 글을 복사해 두고 새로고침한 뒤 다시 저장해 주세요.",
+    fail: "저장하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요."
+  };
+  function explain(e) {
+    var code = e && e.message;
+    if (code === "token" && LOCKED) GHS.forgetToken();
+    return ERRORS[code] || ERRORS.fail;
   }
 
   function fileChip(file) {
@@ -282,9 +458,7 @@
     var b = btn(label, "file-chip", async function () {
       b.disabled = true; var old = b.textContent; b.textContent = "파일을 여는 중입니다";
       try {
-        var res = await api({ action: "fileGet", id: file.id, token: A.token });
-        if (!res || !res.ok) throw new Error("get");
-        var bytes = await decryptBytes(file.iv, fromB64(res.data));
+        var bytes = await GHS.download(file);
         var link = document.createElement("a");
         link.href = URL.createObjectURL(new Blob([bytes], { type: file.type || "application/octet-stream" }));
         link.download = file.name;
@@ -300,8 +474,9 @@
   function showView() {
     S.draft = null;
     clear();
-    var authed = !!A.token;
-    if (authed) {
+    var canEdit = B.canEdit();
+    var opened = LOCKED ? B.opened() : canEdit;
+    if (canEdit) {
       var pick = document.createElement("input");
       pick.type = "file"; pick.id = nid("upload"); pick.hidden = true;
       pick.addEventListener("change", function () { if (pick.files && pick.files[0]) quickUpload(pick.files[0]); });
@@ -311,17 +486,22 @@
       upBtn.disabled = editBtn.disabled = lockBtn.disabled = S.busy;
       root.appendChild(toolbar(LOCKED ? "열림" : "관리 중", [upBtn, editBtn, lockBtn]));
       root.appendChild(pick);
+    } else if (LOCKED) {
+      root.appendChild(toolbar("읽기 전용", [
+        btn("이 기기에서 고치기", "btn", function () { GHS.tokenForm(function () { S.note = "이제 이 기기에서 고칠 수 있습니다."; S.noteKind = "ok"; showView(); }, showView); }),
+        btn("잠그기", "btn ghost", lockNow)
+      ]));
     }
     root.appendChild(noteLine());
 
     if (!countItems(S.data)) {
       var e = el("div", "empty");
       e.appendChild(el("strong", null, "아직 올라온 자료가 없어요"));
-      e.appendChild(document.createTextNode(authed ? "파일 올리기나 글 쓰기·고치기를 눌러 채워 보세요." : "준비되는 대로 여기에 올라옵니다."));
+      e.appendChild(document.createTextNode(canEdit ? "파일 올리기나 글 쓰기·고치기를 눌러 채워 보세요." : "준비되는 대로 여기에 올라옵니다."));
       root.appendChild(e);
     } else {
       S.data.folders.forEach(function (f) {
-        if (!f.items.length && !authed) return;
+        if (!f.items.length && !opened) return;
         var sec = el("section", "folder");
         if (f.name) {
           var h = el("h2", null, f.name);
@@ -346,7 +526,7 @@
       });
     }
 
-    if (!authed && !LOCKED) {
+    if (!canEdit && !LOCKED && B.ready()) {
       var foot = el("div", "admin-entry");
       foot.appendChild(btn("관리", "btn ghost small", function () {
         openGate(function () { S.note = ""; showView(); }, showView);
@@ -359,7 +539,8 @@
     clear();
     var saveBtn = btn("저장", "btn", save);
     var cancelBtn = btn("취소", "btn ghost", function () {
-      dropFiles(S.newFiles.filter(function (id) { return fileIds(S.data).indexOf(id) < 0; }));
+      var kept = fileIds(S.data);
+      B.drop(S.newFiles.filter(function (id) { return kept.indexOf(id) < 0; }));
       S.newFiles = []; S.note = ""; showView();
     });
     saveBtn.disabled = S.busy; cancelBtn.disabled = S.busy;
@@ -413,26 +594,14 @@
     }));
   }
 
-  var UPLOAD_ERRORS = {
-    big: "파일이 10MB보다 큽니다. 용량을 줄이거나 드라이브 링크로 올려 주세요.",
-    share: "파일을 공개 링크로 만들지 못했습니다. 구글 계정이 링크 공유를 막고 있을 수 있어요.",
-    auth: "비밀번호 확인이 풀렸습니다. 잠그기를 누른 뒤 다시 열어 주세요.",
-    fail: "파일을 올리지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요."
-  };
-  // 파일을 저장소에 올리고 항목에 붙일 정보를 돌려줍니다. 실패하면 UPLOAD_ERRORS 의 키를 던집니다.
   async function uploadFile(file) {
     if (file.size > MAX_FILE) throw new Error("big");
-    var bytes = new Uint8Array(await file.arrayBuffer());
-    var meta = { name: file.name, size: file.size, type: file.type };
-    var payload;
-    if (LOCKED) { var sealed = await encryptBytes(bytes); meta.iv = sealed.iv; payload = toB64(sealed.bytes); }
-    else payload = toB64(bytes);
-    var res = await api({ action: "fileUp", space: SPACE, token: A.token, name: file.name, mimeType: file.type, data: payload });
-    if (!res || !res.ok) throw new Error(res && (res.error === "share" || res.error === "auth") ? res.error : "fail");
-    meta.id = res.id; if (res.url) meta.url = res.url;
-    return meta;
+    return B.upload(file, new Uint8Array(await file.arrayBuffer()));
   }
-  function uploadError(e) { return UPLOAD_ERRORS[e && e.message] || UPLOAD_ERRORS.fail; }
+  function uploadError(e) {
+    var text = explain(e);
+    return text === ERRORS.fail ? "파일을 올리지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요." : text;
+  }
 
   // 고치기 화면에서 항목에 파일 붙이기. 저장을 눌러야 반영됩니다.
   async function attach(it, file) {
@@ -456,11 +625,10 @@
       var data = clone(S.data);
       if (!data.folders.length) data.folders.push({ name: FIRST_FOLDER, items: [] });
       data.folders[0].items.unshift({ title: file.name, url: "", body: "", file: meta });
-      var res = await storeData(data);
-      if (!res || !res.ok) throw new Error(res && res.error === "auth" ? "auth" : "fail");
-      S.data = data; S.note = "파일을 올렸습니다. 제목이나 폴더는 고치기에서 바꿀 수 있습니다."; S.noteKind = "ok";
+      await B.save(data);
+      S.data = data; S.note = "파일을 올렸습니다. 제목이나 폴더는 글 쓰기·고치기에서 바꿀 수 있습니다."; S.noteKind = "ok";
     } catch (e) {
-      if (meta) dropFiles([meta.id]);
+      if (meta && B.canEdit()) B.drop([meta.id]);
       S.note = uploadError(e); S.noteKind = "error";
     }
     S.busy = false; showView();
@@ -471,20 +639,14 @@
     S.busy = true; S.note = "저장하는 중입니다."; S.noteKind = ""; showEdit();
     try {
       var data = normalize(S.draft);
-      var res = await storeData(data);
-      S.busy = false;
-      if (res && res.ok) {
-        var keep = fileIds(data);
-        dropFiles(fileIds(S.data).concat(S.newFiles).filter(function (id) { return keep.indexOf(id) < 0; }));
-        S.newFiles = []; S.data = data; S.note = "저장했습니다."; S.noteKind = "ok"; showView(); return;
-      }
-      S.note = res && res.error === "auth"
-        ? "비밀번호 확인이 풀렸습니다. 내용을 복사해 둔 뒤 잠그기를 누르고 다시 열어 주세요."
-        : "저장하지 못했습니다. 잠시 뒤 다시 저장을 눌러 주세요.";
-      S.noteKind = "error";
+      await B.save(data);
+      var keep = fileIds(data);
+      B.drop(fileIds(S.data).concat(S.newFiles).filter(function (id, i, all) { return keep.indexOf(id) < 0 && all.indexOf(id) === i; }));
+      S.busy = false; S.newFiles = []; S.data = data; S.note = "저장했습니다."; S.noteKind = "ok";
+      showView(); return;
     } catch (e) {
-      S.busy = false;
-      S.note = "저장하지 못했습니다. 인터넷 연결을 확인하고 다시 저장을 눌러 주세요."; S.noteKind = "error";
+      S.busy = false; S.note = explain(e); S.noteKind = "error";
+      if (!B.canEdit()) { S.note += " 쓰던 내용은 이 화면에 그대로 있습니다."; }
     }
     showEdit();
   }
@@ -492,23 +654,23 @@
   async function enter() {
     message("불러오는 중입니다", "잠시만 기다려 주세요.");
     try {
-      S.data = await loadData();
+      S.data = await B.load();
       showView();
     } catch (e) {
-      if (e && e.message === "auth") { clearAuth(); start(); return; }
+      if (e && e.message === "auth" && LOCKED) { B.lock(); start(); return; }
       message("내용을 불러오지 못했어요", "인터넷 연결을 확인하고 새로고침해 주세요.");
     }
   }
 
   async function start() {
-    if (!URL_) {
+    if (!B.ready()) {
       if (LOCKED) message("아직 준비 중입니다", "저장소 연결이 끝나면 여기에서 비밀번호를 정하고 사용할 수 있습니다.");
       else message("아직 올라온 자료가 없어요", "준비되는 대로 여기에 올라옵니다.");
       return;
     }
     if (!(window.crypto && crypto.subtle)) { message("이 브라우저에서는 열 수 없어요", "최신 크롬, 엣지, 사파리에서 다시 열어 주세요."); return; }
-    await loadSession();
-    if (LOCKED && !A.token) { openGate(enter, null); return; }
+    await B.restore();
+    if (LOCKED && !B.opened()) { openGate(enter, null); return; }
     enter();
   }
 
