@@ -1,8 +1,8 @@
 (function () {
   "use strict";
 
-  // 구글 Apps Script 웹 앱 주소. 비어 있으면 제출 화면이 '준비 중'으로 표시됩니다.
-  var SCRIPT_URL = "";
+  // 저장소 주소는 config.js 에서 가져옵니다. 비어 있으면 제출 화면이 '준비 중'으로 표시됩니다.
+  var SCRIPT_URL = (window.SITE_CONFIG && window.SITE_CONFIG.scriptUrl) || "";
   var MAX_BYTES = 15 * 1024 * 1024;
 
   var form = document.getElementById("submit-form");
@@ -58,7 +58,7 @@
       var res = await fetch(SCRIPT_URL, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ studentId: id, filename: file.name, mimeType: file.type, data: data })
+        body: JSON.stringify({ action: "submit", studentId: id, filename: file.name, mimeType: file.type, data: data })
       });
       var json = await res.json();
       if (json && json.ok) {
