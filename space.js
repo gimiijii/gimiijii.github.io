@@ -561,9 +561,21 @@
           h.appendChild(el("span", "count", String(f.items.length)));
           fhead.appendChild(h);
           if (canEdit) {
+            var acts = el("div", "folder-acts");
+            // 폴더 순서 바꾸기: 한 칸 앞으로 / 한 칸 뒤로. 누르면 바로 저장됩니다.
+            if (S.data.folders.length > 1) {
+              var before = btn("←", "btn ghost small", function () { moveFolder(fi, -1); });
+              before.setAttribute("aria-label", "이 폴더를 앞으로 옮기기"); before.title = "앞으로 옮기기";
+              before.disabled = S.busy || fi === 0;
+              var after = btn("→", "btn ghost small", function () { moveFolder(fi, 1); });
+              after.setAttribute("aria-label", "이 폴더를 뒤로 옮기기"); after.title = "뒤로 옮기기";
+              after.disabled = S.busy || fi === S.data.folders.length - 1;
+              acts.appendChild(before); acts.appendChild(after);
+            }
             var fedit = btn("수정", "btn ghost small", function () { startFolder(fi, false); });
             fedit.disabled = S.busy;
-            fhead.appendChild(fedit);
+            acts.appendChild(fedit);
+            fhead.appendChild(acts);
           }
           sec.appendChild(fhead);
         }
@@ -612,6 +624,21 @@
       }));
       root.appendChild(pwFoot);
     }
+  }
+
+  // 폴더를 한 칸 앞(-1)이나 뒤(+1)로 옮기고 바로 저장합니다.
+  async function moveFolder(index, step) {
+    var to = index + step;
+    if (S.busy || to < 0 || to >= S.data.folders.length) return;
+    var data = clone(S.data);
+    var moved = data.folders.splice(index, 1)[0];
+    data.folders.splice(to, 0, moved);
+    S.busy = true; S.note = "순서를 바꾸는 중입니다."; S.noteKind = ""; showView();
+    try {
+      await B.save(data);
+      S.data = data; S.note = "폴더 순서를 바꿨습니다."; S.noteKind = "ok";
+    } catch (e) { S.note = explain(e); S.noteKind = "error"; }
+    S.busy = false; showView();
   }
 
   /* 고치는 화면은 한 번에 한 가지만 보여 줍니다.

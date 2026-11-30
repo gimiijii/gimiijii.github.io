@@ -197,6 +197,9 @@ input[type="password"], input.plain, textarea.plain {
 .more { font: inherit; font-size: 0.85rem; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; }
 .folder-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .folder-head .btn.small { color: var(--accent); flex: none; }
+.folder-acts { display: flex; gap: 4px; flex: none; }
+.folder-acts .btn.small { padding: 6px 9px; }
+.folder-head h2 { min-width: 0; overflow-wrap: anywhere; }
 select.plain { font: inherit; color: inherit; width: 100%; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); padding: 10px 12px; }
 .folder h2 { margin: 0; font-size: 1.15rem; display: flex; align-items: baseline; gap: 8px; }
 .folder .count { color: var(--muted); font-size: 0.85rem; font-weight: 500; font-variant-numeric: tabular-nums; }
