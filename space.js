@@ -1,6 +1,7 @@
 /* 카테고리 내용 보기와 고치기.
-   - 공개 카테고리: 누구나 읽고, 비밀번호를 넣은 사람만 고칩니다. 저장은 구글 Apps Script.
-   - 잠긴 카테고리: 글과 파일을 이 브라우저에서 비밀번호로 암호화한 뒤 깃허브 저장소에 저장합니다.
+   - 공개 카테고리: 누구나 읽고, 로그인한 주인만 글을 쓰고 고치고 지웁니다.
+   - 잠긴 카테고리: 로그인해야 보이며, 글과 파일을 이 브라우저에서 비밀번호로 암호화한 뒤 저장합니다.
+   저장 장소는 모두 이 깃허브 저장소의 data 브랜치입니다.
    비밀번호는 이 페이지 밖으로 나가지 않습니다. */
 (function () {
   "use strict";
@@ -8,9 +9,9 @@
   var root = document.getElementById("space");
   var HAS = !!root;   // 카테고리 페이지가 아니면(첫 화면, 과제제출) 맨 위 자물쇠 버튼만 씁니다.
   var CFG = window.SITE_CONFIG || {};
-  var URL_ = CFG.scriptUrl || "";
   var GH = CFG.github || null;
   var GH_API = (GH && GH.api) || "https://api.github.com";
+  var GH_RAW = (GH && GH.raw) || "https://raw.githubusercontent.com";
   var SPACE = HAS ? root.dataset.space : "";
   var LOCKED = HAS && root.dataset.mode === "locked";
   var FIRST_FOLDER = (HAS && root.dataset.firstFolder) || "";
@@ -134,72 +135,17 @@
   function countItems(d) { return d.folders.reduce(function (n, f) { return n + f.items.length; }, 0); }
 
   /* =====================================================================
-     저장소 1: 구글 Apps Script (공개 카테고리)
-     ===================================================================== */
-  async function api(body) {
-    var res = await fetch(URL_, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify(body)
-    });
-    return res.json();
-  }
-  var AS = {
-    ready: function () { return !!URL_; },
-    canEdit: function () { return !!A.token; },
-    opened: function () { return true; },
-    restore: async function () { var s = readStore("session", "ezsci-as"); if (s && s.t) A.token = s.t; },
-    lock: function () { A.token = null; dropStore("session", "ezsci-as"); },
-    load: async function () {
-      var res = await api({ action: "spaceGet", space: SPACE });
-      if (!res || !res.ok) throw new Error("fail");
-      return res.exists ? normalize(res.data) : blank();
-    },
-    save: async function (data) {
-      var res = await api({ action: "spaceSet", space: SPACE, token: A.token, data: data });
-      if (!res || !res.ok) throw new Error(res && res.error === "auth" ? "auth" : "fail");
-    },
-    upload: async function (file, bytes) {
-      var res = await api({ action: "fileUp", space: SPACE, token: A.token, name: file.name, mimeType: file.type, data: toB64(bytes) });
-      if (!res || !res.ok) throw new Error(res && (res.error === "share" || res.error === "auth") ? res.error : "fail");
-      return { id: res.id, url: res.url, name: file.name, size: file.size, type: file.type };
-    },
-    drop: function (ids) { ids.forEach(function (id) { api({ action: "fileDel", id: id, token: A.token }).catch(function () {}); }); },
-    gate: async function (done, onCancel) {
-      var meta = await api({ action: "authMeta" });
-      if (!meta || !meta.ok) throw new Error("fail");
-      var first = !meta.exists;
-      var f = gateShell(first ? "관리 비밀번호 정하기" : "관리자 확인",
-        first ? "공개 카테고리를 고칠 때 쓸 비밀번호를 정해 주세요." : "비밀번호를 입력하면 이 카테고리를 고칠 수 있습니다.");
-      var a = input("password", nid("pw")), b = input("password", nid("pw"));
-      f.body.appendChild(field(first ? "새 비밀번호" : "비밀번호", a, first ? MIN_LEN + "자 이상" : ""));
-      if (first) f.body.appendChild(field("한 번 더 입력", b));
-      f.finish(first ? "이 비밀번호로 정하기" : "열기", onCancel, async function (say) {
-        if (first && a.value.length < MIN_LEN) return say("비밀번호를 " + MIN_LEN + "자 이상으로 정해 주세요.", "error");
-        if (first && a.value !== b.value) return say("두 비밀번호가 서로 다릅니다.", "error");
-        if (!a.value) return say("비밀번호를 입력해 주세요.", "error");
-        say("확인하는 중입니다.");
-        var salt = first ? crypto.getRandomValues(new Uint8Array(16)) : fromB64(meta.salt);
-        var iter = first ? ITER : meta.iter;
-        var d = await derive(a.value, salt, iter);
-        var res = first
-          ? await api({ action: "authCreate", salt: toB64(salt), iter: iter, token: d.token })
-          : await api({ action: "authCheck", token: d.token });
-        if (res && res.ok) { A.token = d.token; writeStore("session", "ezsci-as", { t: d.token }); done(); return true; }
-        if (res && res.error === "auth") return say("비밀번호가 맞지 않습니다.", "error");
-        if (res && res.error === "exists") return say("이미 비밀번호가 정해져 있습니다. 새로고침한 뒤 입력해 주세요.", "error");
-        say("확인하지 못했습니다. 잠시 뒤 다시 시도해 주세요.", "error");
-      });
-    }
-  };
-
-  /* =====================================================================
-     저장소 2: 깃허브 저장소의 data 브랜치 (잠긴 카테고리)
+     저장소: 깃허브 저장소의 data 브랜치
      - data/auth.json           : 비밀번호 확인용 값 (비밀번호 자체는 아닙니다)
-     - data/space-이름.json      : 암호화된 내용
-     - data/files/아이디.bin     : 암호화된 파일
+     - data/space-이름.json      : 잠긴 카테고리의 암호화된 내용
+     - data/files/아이디.bin     : 잠긴 카테고리의 암호화된 파일
+     - data/public-이름.json     : 공개 카테고리의 내용 (누구나 읽음)
+     - data/pub/아이디/파일이름   : 공개 카테고리의 파일 (누구나 받음)
+     쓰기는 깃허브 토큰이 있는 사람(로그인한 주인)만 할 수 있습니다.
      ===================================================================== */
-  function ghUrl(path) { return GH_API + "/repos/" + GH.owner + "/" + GH.repo + (path ? "/contents/" + path : ""); }
+  function encPath(path) { return path.split("/").map(encodeURIComponent).join("/"); }
+  function ghUrl(path) { return GH_API + "/repos/" + GH.owner + "/" + GH.repo + (path ? "/contents/" + encPath(path) : ""); }
+  function rawUrl(path) { return GH_RAW + "/" + GH.owner + "/" + GH.repo + "/" + encodeURIComponent(GH.branch) + "/" + encPath(path); }
   async function ghFetch(url, opts, token) {
     var o = opts || {};
     var headers = { "Accept": o.raw ? "application/vnd.github.raw+json" : "application/vnd.github+json" };
@@ -297,9 +243,9 @@
       var auth = found ? JSON.parse(found.text) : null;
       var first = !auth;
       var hasLocal = !!readStore("local", "ezsci-gh-token");
-      var f = gateShell(first ? "비밀번호 정하기" : "잠긴 공간입니다",
-        first ? "잠긴 공간을 처음 여는 것입니다. 깃허브 토큰을 넣고, 앞으로 쓸 비밀번호를 정해 주세요. 잠긴 공간 세 곳이 같은 비밀번호를 씁니다."
-              : "비밀번호를 입력하면 열립니다.", box);
+      var f = gateShell(first ? "비밀번호 정하기" : (box ? "로그인" : "잠긴 공간입니다"),
+        first ? "처음 로그인하는 것입니다. 깃허브 토큰을 넣고, 앞으로 쓸 비밀번호를 정해 주세요. 이 비밀번호 하나로 잠긴 카테고리를 열고 모든 카테고리에 글을 씁니다."
+              : (box ? "비밀번호를 입력하면 잠긴 카테고리가 열리고, 모든 카테고리에 글을 쓸 수 있습니다." : "비밀번호를 입력하면 열립니다."), box);
       var tok = input("password", nid("tok"), "", "github_pat_...");
       var a = input("password", nid("pw")), b = input("password", nid("pw"));
       if (first) f.body.appendChild(field("깃허브 토큰", tok, tokenHelp()));
@@ -307,7 +253,7 @@
       if (first) f.body.appendChild(field("한 번 더 입력", b));
       if (!first && !hasLocal) f.body.appendChild(field("깃허브 토큰 (선택)", tok, "이 기기에서 글을 쓰거나 고치려면 넣어 주세요. 비워 두면 읽기만 할 수 있습니다."));
 
-      f.finish(first ? "이 비밀번호로 잠그기" : "열기", onCancel || null, async function (say) {
+      f.finish(first ? "이 비밀번호로 정하기" : (box ? "로그인" : "열기"), onCancel || null, async function (say) {
         var token = tok.value.trim();
         if (first) {
           if (!token) return say("깃허브 토큰을 넣어 주세요.", "error");
@@ -394,7 +340,41 @@
     }
   };
 
-  var B = LOCKED ? GHS : AS;
+  /* 공개 카테고리: 내용은 암호화하지 않고 저장합니다. 읽는 사람은 깃허브의 파일 배포망에서 받고,
+     로그인한 주인은 방금 저장한 내용이 바로 보이도록 API로 읽습니다. */
+  var PUB = {
+    ready: GHS.ready,
+    canEdit: function () { return !!A.gh; },
+    opened: function () { return true; },
+    restore: GHS.restore,
+    lock: GHS.lock,
+    load: async function () {
+      var path = "data/public-" + SPACE + ".json";
+      if (A.gh) {
+        var f = await ghReadText(path);
+        S.sha = f ? f.sha : null;
+        return f ? normalize(JSON.parse(f.text)) : blank();
+      }
+      // 분 단위로 주소를 바꿔 오래된 사본이 남지 않게 합니다.
+      var res = await fetch(rawUrl(path) + "?t=" + Math.floor(Date.now() / 60000), { cache: "no-store" });
+      if (res.status === 404) return blank();
+      if (!res.ok) throw new Error("fail");
+      return normalize(await res.json());
+    },
+    save: async function (data) {
+      S.sha = await ghWrite("data/public-" + SPACE + ".json", toB64(utf8(JSON.stringify(data))), S.sha);
+    },
+    upload: async function (file, bytes) {
+      var name = String(file.name || "file").replace(/[\\/:*?"<>|#%\u0000-\u001f]/g, "_").slice(0, 100) || "file";
+      var id = hex(crypto.getRandomValues(new Uint8Array(8))) + "/" + name;
+      await ghWrite("data/pub/" + id, toB64(bytes), null);
+      return { id: id, url: rawUrl("data/pub/" + id), name: file.name, size: file.size, type: file.type };
+    },
+    drop: function (ids) { ids.forEach(function (id) { ghDelete("data/pub/" + id).catch(function () {}); }); },
+    gate: function (done, onCancel, box) { return GHS.gate(done, onCancel, box); }
+  };
+
+  var B = LOCKED ? GHS : PUB;
 
   /* ---------- screens ---------- */
   function clear() { root.textContent = ""; }
@@ -465,11 +445,6 @@
     p.hidden = !S.note;
     return p;
   }
-  function lockNow() {
-    B.lock(); S.note = "";
-    paintLock();
-    if (LOCKED) { S.data = null; start(); } else showView();
-  }
   var ERRORS = {
     big: "파일이 10MB보다 큽니다. 용량을 줄이거나 드라이브 링크로 올려 주세요.",
     share: "파일을 공개 링크로 만들지 못했습니다. 구글 계정이 링크 공유를 막고 있을 수 있어요.",
@@ -517,16 +492,16 @@
       var pick = document.createElement("input");
       pick.type = "file"; pick.id = nid("upload"); pick.hidden = true;
       pick.addEventListener("change", function () { if (pick.files && pick.files[0]) quickUpload(pick.files[0]); });
-      var upBtn = btn("파일 올리기", "btn", function () { pick.click(); });
-      var editBtn = btn("글 쓰기·고치기", "btn ghost", function () { S.note = ""; S.draft = clone(S.data); S.newFiles = []; showEdit(); });
-      var lockBtn = btn("잠그기", "btn ghost", lockNow);
-      upBtn.disabled = editBtn.disabled = lockBtn.disabled = S.busy;
-      root.appendChild(toolbar(LOCKED ? "열림" : "관리 중", [upBtn, editBtn, lockBtn]));
+      var writeBtn = btn("글쓰기", "btn", function () { startEdit(true); });
+      var upBtn = btn("파일 올리기", "btn ghost", function () { pick.click(); });
+      var editBtn = btn("고치기", "btn ghost", function () { startEdit(false); });
+      var bar = [writeBtn, upBtn, editBtn];
+      bar.forEach(function (b) { b.disabled = S.busy; });
+      root.appendChild(toolbar(LOCKED ? "열림" : "로그인됨", bar));
       root.appendChild(pick);
     } else if (LOCKED) {
       root.appendChild(toolbar("읽기 전용", [
-        btn("이 기기에서 고치기", "btn", function () { GHS.tokenForm(function () { S.note = "이제 이 기기에서 고칠 수 있습니다."; S.noteKind = "ok"; showView(); }, showView); }),
-        btn("잠그기", "btn ghost", lockNow)
+        btn("이 기기에서 고치기", "btn", function () { GHS.tokenForm(function () { S.note = "이제 이 기기에서 고칠 수 있습니다."; S.noteKind = "ok"; showView(); }, showView); })
       ]));
     }
     root.appendChild(noteLine());
@@ -534,9 +509,11 @@
     if (!countItems(S.data)) {
       var e = el("div", "empty");
       e.appendChild(el("strong", null, "아직 올라온 자료가 없어요"));
-      e.appendChild(document.createTextNode(canEdit ? "파일 올리기나 글 쓰기·고치기를 눌러 채워 보세요." : "준비되는 대로 여기에 올라옵니다."));
+      e.appendChild(document.createTextNode(canEdit ? "글쓰기나 파일 올리기를 눌러 채워 보세요." : "준비되는 대로 여기에 올라옵니다."));
       root.appendChild(e);
     } else {
+      var grid = el("div", "folders");
+      root.appendChild(grid);
       S.data.folders.forEach(function (f) {
         if (!f.items.length && !opened) return;
         var sec = el("section", "folder");
@@ -545,7 +522,7 @@
           h.appendChild(el("span", "count", String(f.items.length)));
           sec.appendChild(h);
         }
-        if (!f.items.length) { sec.appendChild(el("p", "folder-empty", "아직 항목이 없어요.")); root.appendChild(sec); return; }
+        if (!f.items.length) { sec.appendChild(el("p", "folder-empty", "아직 항목이 없어요.")); grid.appendChild(sec); return; }
         var ul = el("ul", "items");
         f.items.forEach(function (it) {
           var li = el("li", "item-row");
@@ -554,12 +531,24 @@
           if (url) { head.href = url; head.target = "_blank"; head.rel = "noopener noreferrer"; }
           head.appendChild(el("strong", null, it.title || url || (it.file && it.file.name) || "제목 없음"));
           li.appendChild(head);
-          if (it.body) li.appendChild(el("p", "item-body", it.body));
+          if (it.body) {
+            var bodyEl = el("p", "item-body", it.body);
+            li.appendChild(bodyEl);
+            // 긴 글은 접어 두고, 눌러서 펼칩니다.
+            if (it.body.length > 140 || it.body.split("\n").length > 5) {
+              bodyEl.classList.add("clamp");
+              var more = btn("더 보기", "more", function () {
+                var open = bodyEl.classList.toggle("clamp") === false;
+                more.textContent = open ? "접기" : "더 보기";
+              });
+              li.appendChild(more);
+            }
+          }
           if (it.file) li.appendChild(fileChip(it.file));
           ul.appendChild(li);
         });
         sec.appendChild(ul);
-        root.appendChild(sec);
+        grid.appendChild(sec);
       });
     }
 
@@ -571,18 +560,22 @@
       }));
       root.appendChild(pwFoot);
     }
-    if (!canEdit && !LOCKED && B.ready()) {
-      var foot = el("div", "admin-entry");
-      foot.appendChild(btn("관리", "btn ghost small", function () {
-        openGate(function () { S.note = ""; showView(); }, showView);
-      }));
-      root.appendChild(foot);
+  }
+
+  // withNew: 글쓰기를 눌렀을 때. 첫 폴더 맨 위에 빈 글 하나를 만들어 둡니다.
+  function startEdit(withNew) {
+    S.note = ""; S.draft = clone(S.data); S.newFiles = []; S.focusNew = false;
+    if (withNew) {
+      if (!S.draft.folders.length) S.draft.folders.push({ name: FIRST_FOLDER, items: [] });
+      S.draft.folders[0].items.unshift({ title: "", url: "", body: "", file: null });
+      S.focusNew = true;
     }
+    showEdit();
   }
 
   function showEdit() {
     clear();
-    var saveBtn = btn("저장", "btn", save);
+    var saveBtn = btn("저장하고 닫기", "btn", function () { save(false); });
     var cancelBtn = btn("취소", "btn ghost", function () {
       var kept = fileIds(S.data);
       B.drop(S.newFiles.filter(function (id) { return kept.indexOf(id) < 0; }));
@@ -625,7 +618,10 @@
           pick.addEventListener("change", function () { if (pick.files && pick.files[0]) attach(it, pick.files[0]); });
           tools.appendChild(pick); tools.appendChild(pickBtn);
         }
-        tools.appendChild(btn("항목 지우기", "btn ghost danger", function () { f.items.splice(ii, 1); showEdit(); }));
+        tools.appendChild(btn("지우기", "btn ghost danger", function () { f.items.splice(ii, 1); showEdit(); }));
+        var one = btn("저장", "btn", function () { save(true); });
+        one.disabled = S.busy;
+        tools.appendChild(one);
         row.appendChild(tools);
         box.appendChild(row);
       });
@@ -637,6 +633,11 @@
     root.appendChild(btn("폴더 추가", "btn ghost add wide", function () {
       S.draft.folders.push({ name: "", items: [] }); showEdit();
     }));
+    if (S.focusNew) {
+      S.focusNew = false;
+      var firstTitle = root.querySelector('.edit-item input[aria-label="제목"]');
+      if (firstTitle) firstTitle.focus();
+    }
   }
 
   async function uploadFile(file) {
@@ -671,7 +672,7 @@
       if (!data.folders.length) data.folders.push({ name: FIRST_FOLDER, items: [] });
       data.folders[0].items.unshift({ title: file.name, url: "", body: "", file: meta });
       await B.save(data);
-      S.data = data; S.note = "파일을 올렸습니다. 제목이나 폴더는 글 쓰기·고치기에서 바꿀 수 있습니다."; S.noteKind = "ok";
+      S.data = data; S.note = "파일을 올렸습니다. 제목이나 폴더는 고치기에서 바꿀 수 있습니다."; S.noteKind = "ok";
     } catch (e) {
       if (meta && B.canEdit()) B.drop([meta.id]);
       S.note = uploadError(e); S.noteKind = "error";
@@ -679,7 +680,8 @@
     S.busy = false; showView();
   }
 
-  async function save() {
+  // stay: 글마다 있는 저장 버튼. 지금까지 고친 내용을 저장하고 고치는 화면에 그대로 머뭅니다.
+  async function save(stay) {
     if (S.busy) return;
     S.busy = true; S.note = "저장하는 중입니다."; S.noteKind = ""; showEdit();
     try {
@@ -688,7 +690,8 @@
       var keep = fileIds(data);
       B.drop(fileIds(S.data).concat(S.newFiles).filter(function (id, i, all) { return keep.indexOf(id) < 0 && all.indexOf(id) === i; }));
       S.busy = false; S.newFiles = []; S.data = data; S.note = "저장했습니다."; S.noteKind = "ok";
-      showView(); return;
+      if (stay) showEdit(); else showView();
+      return;
     } catch (e) {
       S.busy = false; S.note = explain(e); S.noteKind = "error";
       if (!B.canEdit()) { S.note += " 쓰던 내용은 이 화면에 그대로 있습니다."; }
@@ -708,7 +711,7 @@
     }
   }
 
-  /* ---------- 맨 위 자물쇠 버튼: 어느 화면에서든 한 번 열면 잠긴 카테고리 세 곳이 모두 열립니다 ---------- */
+  /* ---------- 맨 위 자물쇠 버튼(로그인): 한 번 로그인하면 잠긴 카테고리가 모두 열리고, 모든 카테고리에 글을 쓸 수 있습니다 ---------- */
   var lockBtn = document.getElementById("site-lock");
   var ICON_LOCKED = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>';
   var ICON_OPEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 7.6-1.7"/></svg>';
@@ -717,8 +720,8 @@
     var open = GHS.opened();
     lockBtn.hidden = false;
     lockBtn.innerHTML = open ? ICON_OPEN : ICON_LOCKED;
-    lockBtn.appendChild(el("span", null, open ? "잠그기" : "열기"));
-    lockBtn.setAttribute("aria-label", open ? "잠긴 공간 잠그기" : "잠긴 공간 열기");
+    lockBtn.appendChild(el("span", null, open ? "로그아웃" : "로그인"));
+    lockBtn.setAttribute("aria-label", open ? "로그아웃하고 잠그기" : "로그인");
     lockBtn.classList.toggle("open", open);
   }
   function openLockDialog() {
@@ -734,7 +737,7 @@
     wait.appendChild(document.createTextNode("잠시만 기다려 주세요."));
     box.appendChild(wait);
     document.body.appendChild(back);
-    GHS.gate(function () { close(); paintLock(); }, close, box).then(function () {
+    GHS.gate(function () { close(); paintLock(); if (HAS) enter(); }, close, box).then(function () {
       var first = box.querySelector("input"); if (first) first.focus();
     }).catch(function () {
       box.textContent = "";
@@ -748,7 +751,8 @@
   if (lockBtn) lockBtn.addEventListener("click", function () {
     if (GHS.opened()) {
       GHS.lock(); paintLock();
-      if (LOCKED) { S.data = null; S.note = ""; start(); }
+      S.note = "";
+      if (LOCKED) { S.data = null; start(); } else if (HAS && S.data) showView();
       return;
     }
     if (LOCKED) { var first = root.querySelector("input"); if (first) first.focus(); return; }
