@@ -302,17 +302,22 @@
     clear();
     var authed = !!A.token;
     if (authed) {
-      root.appendChild(toolbar(LOCKED ? "열림" : "관리 중", [
-        btn("고치기", "btn", function () { S.note = ""; S.draft = clone(S.data); S.newFiles = []; showEdit(); }),
-        btn("잠그기", "btn ghost", lockNow)
-      ]));
+      var pick = document.createElement("input");
+      pick.type = "file"; pick.id = nid("upload"); pick.hidden = true;
+      pick.addEventListener("change", function () { if (pick.files && pick.files[0]) quickUpload(pick.files[0]); });
+      var upBtn = btn("파일 올리기", "btn", function () { pick.click(); });
+      var editBtn = btn("글 쓰기·고치기", "btn ghost", function () { S.note = ""; S.draft = clone(S.data); S.newFiles = []; showEdit(); });
+      var lockBtn = btn("잠그기", "btn ghost", lockNow);
+      upBtn.disabled = editBtn.disabled = lockBtn.disabled = S.busy;
+      root.appendChild(toolbar(LOCKED ? "열림" : "관리 중", [upBtn, editBtn, lockBtn]));
+      root.appendChild(pick);
     }
     root.appendChild(noteLine());
 
     if (!countItems(S.data)) {
       var e = el("div", "empty");
       e.appendChild(el("strong", null, "아직 올라온 자료가 없어요"));
-      e.appendChild(document.createTextNode(authed ? "고치기를 눌러 글이나 파일을 올려 보세요." : "준비되는 대로 여기에 올라옵니다."));
+      e.appendChild(document.createTextNode(authed ? "파일 올리기나 글 쓰기·고치기를 눌러 채워 보세요." : "준비되는 대로 여기에 올라옵니다."));
       root.appendChild(e);
     } else {
       S.data.folders.forEach(function (f) {
@@ -408,30 +413,57 @@
     }));
   }
 
+  var UPLOAD_ERRORS = {
+    big: "파일이 10MB보다 큽니다. 용량을 줄이거나 드라이브 링크로 올려 주세요.",
+    share: "파일을 공개 링크로 만들지 못했습니다. 구글 계정이 링크 공유를 막고 있을 수 있어요.",
+    auth: "비밀번호 확인이 풀렸습니다. 잠그기를 누른 뒤 다시 열어 주세요.",
+    fail: "파일을 올리지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요."
+  };
+  // 파일을 저장소에 올리고 항목에 붙일 정보를 돌려줍니다. 실패하면 UPLOAD_ERRORS 의 키를 던집니다.
+  async function uploadFile(file) {
+    if (file.size > MAX_FILE) throw new Error("big");
+    var bytes = new Uint8Array(await file.arrayBuffer());
+    var meta = { name: file.name, size: file.size, type: file.type };
+    var payload;
+    if (LOCKED) { var sealed = await encryptBytes(bytes); meta.iv = sealed.iv; payload = toB64(sealed.bytes); }
+    else payload = toB64(bytes);
+    var res = await api({ action: "fileUp", space: SPACE, token: A.token, name: file.name, mimeType: file.type, data: payload });
+    if (!res || !res.ok) throw new Error(res && (res.error === "share" || res.error === "auth") ? res.error : "fail");
+    meta.id = res.id; if (res.url) meta.url = res.url;
+    return meta;
+  }
+  function uploadError(e) { return UPLOAD_ERRORS[e && e.message] || UPLOAD_ERRORS.fail; }
+
+  // 고치기 화면에서 항목에 파일 붙이기. 저장을 눌러야 반영됩니다.
   async function attach(it, file) {
-    if (file.size > MAX_FILE) { S.note = "파일이 10MB보다 큽니다. 용량을 줄이거나 드라이브 링크로 올려 주세요."; S.noteKind = "error"; showEdit(); return; }
     S.busy = true; S.note = "파일을 올리는 중입니다. 창을 닫지 마세요."; S.noteKind = ""; showEdit();
     try {
-      var bytes = new Uint8Array(await file.arrayBuffer());
-      var meta = { name: file.name, size: file.size, type: file.type };
-      var payload;
-      if (LOCKED) { var sealed = await encryptBytes(bytes); meta.iv = sealed.iv; payload = toB64(sealed.bytes); }
-      else payload = toB64(bytes);
-      var res = await api({ action: "fileUp", space: SPACE, token: A.token, name: file.name, mimeType: file.type, data: payload });
-      if (res && res.ok) {
-        meta.id = res.id; if (res.url) meta.url = res.url;
-        it.file = meta; if (!it.title) it.title = file.name;
-        S.newFiles.push(res.id);
-        S.note = "파일을 올렸습니다. 저장을 눌러야 반영됩니다."; S.noteKind = "ok";
-      } else if (res && res.error === "share") {
-        S.note = "파일을 공개 링크로 만들지 못했습니다. 구글 계정이 링크 공유를 막고 있을 수 있어요."; S.noteKind = "error";
-      } else if (res && res.error === "auth") {
-        S.note = "비밀번호 확인이 풀렸습니다. 잠그기를 누른 뒤 다시 열어 주세요."; S.noteKind = "error";
-      } else { S.note = "파일을 올리지 못했습니다. 다시 시도해 주세요."; S.noteKind = "error"; }
-    } catch (e) {
-      S.note = "파일을 올리지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요."; S.noteKind = "error";
-    }
+      var meta = await uploadFile(file);
+      it.file = meta; if (!it.title) it.title = file.name;
+      S.newFiles.push(meta.id);
+      S.note = "파일을 올렸습니다. 저장을 눌러야 반영됩니다."; S.noteKind = "ok";
+    } catch (e) { S.note = uploadError(e); S.noteKind = "error"; }
     S.busy = false; showEdit();
+  }
+
+  // 보기 화면의 '파일 올리기': 파일을 고르면 첫 폴더에 바로 올리고 저장까지 합니다.
+  async function quickUpload(file) {
+    if (S.busy) return;
+    S.busy = true; S.note = "파일을 올리는 중입니다. 창을 닫지 마세요."; S.noteKind = ""; showView();
+    var meta = null;
+    try {
+      meta = await uploadFile(file);
+      var data = clone(S.data);
+      if (!data.folders.length) data.folders.push({ name: FIRST_FOLDER, items: [] });
+      data.folders[0].items.unshift({ title: file.name, url: "", body: "", file: meta });
+      var res = await storeData(data);
+      if (!res || !res.ok) throw new Error(res && res.error === "auth" ? "auth" : "fail");
+      S.data = data; S.note = "파일을 올렸습니다. 제목이나 폴더는 고치기에서 바꿀 수 있습니다."; S.noteKind = "ok";
+    } catch (e) {
+      if (meta) dropFiles([meta.id]);
+      S.note = uploadError(e); S.noteKind = "error";
+    }
+    S.busy = false; showView();
   }
 
   async function save() {

@@ -148,7 +148,7 @@ input[type="password"], input.plain, textarea.plain {
   letter-spacing: normal; font-size: 1rem;
 }
 .vault-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.vault-actions { display: flex; gap: 8px; }
+.vault-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .chip { background: var(--accent-soft); color: var(--accent); font-weight: 600; font-size: 0.85rem; border-radius: 999px; padding: 4px 12px; }
 .btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
 .btn.ghost:hover { border-color: var(--accent); }
