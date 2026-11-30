@@ -203,8 +203,27 @@
       return d.raw;
     } catch (e) { return null; }
   }
+  // 깃허브 토큰을 열쇠로 암호화해 auth.json 에 함께 둡니다.
+  // 그러면 어느 기기에서든 비밀번호만으로 로그인해서 글을 쓸 수 있습니다.
+  async function shareToken(token) {
+    var found = await ghReadText("data/auth.json");
+    if (!found) return;
+    var auth = JSON.parse(found.text);
+    auth.token = await sealJson({ g: token });
+    await ghWrite("data/auth.json", toB64(utf8(JSON.stringify(auth))), found.sha, token);
+    writeStore("session", "ezsci-shared", 1);
+  }
+  // 이미 로그인된 기기에서, 아직 토큰이 함께 저장되지 않았다면 한 번 저장해 둡니다.
+  async function ensureShared() {
+    if (!A.key || !A.gh || readStore("session", "ezsci-shared")) return;
+    try {
+      var found = await ghReadText("data/auth.json");
+      if (found && !JSON.parse(found.text).token) await shareToken(A.gh);
+      else writeStore("session", "ezsci-shared", 1);
+    } catch (e) {}
+  }
   function tokenHelp() {
-    return "깃허브에서 만든 토큰(github_pat_...)을 붙여 넣습니다. 이 기기에는 비밀번호로 암호화해서 보관합니다.";
+    return "깃허브에서 만든 토큰(github_pat_...)을 붙여 넣습니다. 비밀번호로 암호화해서 보관하므로, 다른 기기에서는 비밀번호만 넣으면 됩니다.";
   }
 
   var GHS = {
@@ -217,7 +236,7 @@
     },
     lock: function () { A.key = null; A.gh = null; dropStore("session", "ezsci-gh"); },
     forgetToken: function () {
-      A.gh = null; dropStore("local", "ezsci-gh-token");
+      A.gh = null; dropStore("local", "ezsci-gh-token"); dropStore("session", "ezsci-shared");
       var s = readStore("session", "ezsci-gh"); if (s) { s.g = ""; writeStore("session", "ezsci-gh", s); }
     },
     load: async function () {
@@ -256,7 +275,8 @@
       if (first) f.body.appendChild(field("깃허브 토큰", tok, tokenHelp()));
       f.body.appendChild(field(first ? "새 비밀번호" : "비밀번호", a, first ? MIN_LEN + "자 이상. 잊어버리면 내용을 되찾을 수 없습니다." : ""));
       if (first) f.body.appendChild(field("한 번 더 입력", b));
-      if (!first && !hasLocal) f.body.appendChild(field("깃허브 토큰 (선택)", tok, "이 기기에서 글을 쓰거나 고치려면 넣어 주세요. 비워 두면 읽기만 할 수 있습니다."));
+      var needToken = !first && !auth.token && !hasLocal;
+      if (needToken) f.body.appendChild(field("깃허브 토큰 (선택)", tok, "글을 쓰거나 고치려면 넣어 주세요. 한 번 넣으면 다른 기기에서는 비밀번호만으로 됩니다."));
 
       f.finish(first ? "이 비밀번호로 정하기" : (box ? "로그인" : "열기"), onCancel || null, async function (say) {
         var token = tok.value.trim();
@@ -271,7 +291,8 @@
           // 그래서 비밀번호를 바꿔도 저장된 글과 파일은 다시 암호화할 필요가 없습니다.
           var master = crypto.getRandomValues(new Uint8Array(32));
           var key = await importKey(master);
-          var record = { salt: toB64(salt), iter: ITER, wrap: await sealJson({ k: toB64(master) }, await importKey(d.raw)) };
+          var record = { salt: toB64(salt), iter: ITER, wrap: await sealJson({ k: toB64(master) }, await importKey(d.raw)),
+                         token: await sealJson({ g: token }, key) };
           try { await ghWrite("data/auth.json", toB64(utf8(JSON.stringify(record))), null, token); }
           catch (e) {
             return say(e.message === "token" ? "토큰이 맞지 않거나 이 저장소에 쓸 권한이 없습니다. 토큰을 다시 확인해 주세요."
@@ -287,17 +308,15 @@
         if (!opened) return say("비밀번호가 맞지 않습니다.", "error");
         var k = await importKey(opened);
         var useToken = "";
-        if (hasLocal) {
-          try { useToken = (await openJson(readStore("local", "ezsci-gh-token"), k)).g || ""; } catch (e) { useToken = ""; }
-          writeStore("session", "ezsci-gh", { k: toB64(opened), g: useToken });
-        } else {
-          if (token) {
-            try { await ghCheckToken(token); useToken = token; }
-            catch (e) { return say("토큰이 맞지 않습니다. 다시 확인하거나 비워 두고 열어 주세요.", "error"); }
-          }
-          await rememberGh(opened, useToken, k);
+        if (auth.token) { try { useToken = (await openJson(auth.token, k)).g || ""; } catch (e) { useToken = ""; } }
+        if (!useToken && hasLocal) { try { useToken = (await openJson(readStore("local", "ezsci-gh-token"), k)).g || ""; } catch (e) { useToken = ""; } }
+        if (!useToken && needToken && token) {
+          try { await ghCheckToken(token); useToken = token; }
+          catch (e) { return say("토큰이 맞지 않습니다. 다시 확인하거나 비워 두고 열어 주세요.", "error"); }
         }
+        await rememberGh(opened, useToken, k);
         A.key = k; A.gh = useToken || null;
+        if (useToken && !auth.token) shareToken(useToken).catch(function () {});
         done(); return true;
       });
     },
@@ -316,11 +335,14 @@
         say("바꾸는 중입니다.");
         var found = await ghReadText("data/auth.json");
         if (!found) return say("비밀번호 정보를 찾지 못했습니다. 새로고침해 주세요.", "error");
-        var master = await unwrapMaster(JSON.parse(found.text), cur.value);
+        var oldAuth = JSON.parse(found.text);
+        var master = await unwrapMaster(oldAuth, cur.value);
         if (!master) return say("지금 비밀번호가 맞지 않습니다.", "error");
         var salt = crypto.getRandomValues(new Uint8Array(16));
         var d = await derive(a.value, salt, ITER);
         var record = { salt: toB64(salt), iter: ITER, wrap: await sealJson({ k: toB64(master) }, await importKey(d.raw)) };
+        if (oldAuth.token) record.token = oldAuth.token;
+        else if (A.gh) record.token = await sealJson({ g: A.gh });
         try { await ghWrite("data/auth.json", toB64(utf8(JSON.stringify(record))), found.sha); }
         catch (e) { return say(explain(e), "error"); }
         done(); return true;
@@ -329,7 +351,7 @@
 
     // 열려 있는 상태에서 이 기기에 토큰을 등록합니다.
     tokenForm: function (done, onCancel) {
-      var f = gateShell("이 기기에서 고치기", "글을 쓰거나 파일을 올리려면 깃허브 토큰이 필요합니다.");
+      var f = gateShell("깃허브 토큰 넣기", "글을 쓰거나 파일을 올리려면 깃허브 토큰이 필요합니다. 토큰이 만료되었다면 새로 만든 토큰을 넣어 주세요.");
       var tok = input("password", nid("tok"), "", "github_pat_...");
       f.body.appendChild(field("깃허브 토큰", tok, tokenHelp()));
       f.finish("등록", onCancel, async function (say) {
@@ -340,6 +362,7 @@
         A.gh = token;
         writeStore("local", "ezsci-gh-token", await sealJson({ g: token }));
         var s = readStore("session", "ezsci-gh"); if (s) { s.g = token; writeStore("session", "ezsci-gh", s); }
+        shareToken(token).catch(function () {});
         done(); return true;
       });
     }
@@ -454,7 +477,7 @@
     big: "파일이 10MB보다 큽니다. 용량을 줄이거나 드라이브 링크로 올려 주세요.",
     share: "파일을 공개 링크로 만들지 못했습니다. 구글 계정이 링크 공유를 막고 있을 수 있어요.",
     auth: "비밀번호 확인이 풀렸습니다. 잠그기를 누른 뒤 다시 열어 주세요.",
-    token: "깃허브 토큰이 만료되었거나 맞지 않습니다. '이 기기에서 고치기'로 새 토큰을 등록해 주세요.",
+    token: "깃허브 토큰이 만료되었거나 맞지 않습니다. '토큰 넣기'로 새 토큰을 등록해 주세요.",
     conflict: "다른 기기에서 먼저 내용이 바뀌었습니다. 쓰던 글을 복사해 두고 새로고침한 뒤 다시 저장해 주세요.",
     fail: "저장하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요."
   };
@@ -504,9 +527,9 @@
       bar.forEach(function (b) { b.disabled = S.busy; });
       root.appendChild(toolbar(LOCKED ? "열림" : "로그인됨", bar));
       root.appendChild(pick);
-    } else if (LOCKED) {
+    } else if (GHS.opened()) {
       root.appendChild(toolbar("읽기 전용", [
-        btn("이 기기에서 고치기", "btn", function () { GHS.tokenForm(function () { S.note = "이제 이 기기에서 고칠 수 있습니다."; S.noteKind = "ok"; showView(); }, showView); })
+        btn("토큰 넣기", "btn", function () { GHS.tokenForm(function () { S.note = "이제 글을 쓰고 고칠 수 있습니다."; S.noteKind = "ok"; enter(); }, showView); })
       ]));
     }
     root.appendChild(noteLine());
@@ -783,7 +806,7 @@
   });
 
   async function start() {
-    if (GHS.ready() && window.crypto && crypto.subtle) await GHS.restore();
+    if (GHS.ready() && window.crypto && crypto.subtle) { await GHS.restore(); ensureShared(); }
     paintLock();
     if (!HAS) return;
     if (!B.ready()) {
