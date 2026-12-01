@@ -686,7 +686,7 @@
           if (S.data.folders.length > 1) {
             var grip = gripButton("끌어서 폴더 순서 바꾸기");
             makeDraggable(grip, sec, grid, fi, { selector: ".folder", onDrop: saveOrder, onKey: moveFolder });
-            acts.appendChild(grip);
+            fhead.insertBefore(grip, fhead.firstChild);   // 손잡이는 카드 왼쪽 맨 위
           }
           var fedit = btn("수정", "btn ghost small", function () { startFolder(fi, false); });
           fedit.disabled = S.busy;
@@ -807,7 +807,7 @@
             savePostOrder(fi, order);
           }
         });
-        top.appendChild(pgrip);
+        top.insertBefore(pgrip, top.firstChild);   // 손잡이는 글 왼쪽 맨 위
       }
       if (top.childNodes.length) art.appendChild(top);
       if (it.body) art.appendChild(el("p", "item-body", it.body));
