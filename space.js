@@ -393,10 +393,16 @@
         return f ? normalize(JSON.parse(f.text)) : blank();
       }
       // 분 단위로 주소를 바꿔 오래된 사본이 남지 않게 합니다.
-      var res = await fetch(rawUrl(path) + "?t=" + Math.floor(Date.now() / 60000), { cache: "no-store" });
-      if (res.status === 404) return blank();
-      if (!res.ok) throw new Error("fail");
-      return normalize(await res.json());
+      try {
+        var res = await fetch(rawUrl(path) + "?t=" + Math.floor(Date.now() / 60000), { cache: "no-store" });
+        if (res.status === 404) return blank();
+        if (!res.ok) throw new Error("fail");
+        return normalize(await res.json());
+      } catch (e) {
+        // 그 주소가 막힌 곳(일부 기관 네트워크)에서는 깃허브 API로 읽습니다.
+        var viaApi = await ghReadText(path);
+        return viaApi ? normalize(JSON.parse(viaApi.text)) : blank();
+      }
     },
     save: async function (data) {
       S.sha = await ghWrite("data/public-" + SPACE + ".json", toB64(utf8(JSON.stringify(data))), S.sha);
@@ -499,11 +505,18 @@
   // 파일 내용을 가져옵니다. 잠긴 카테고리는 암호를 풀고, 공개 카테고리는 저장소에서 받아 옵니다.
   async function fileBytes(file) {
     if (LOCKED) return GHS.download(file);
+    // 먼저 파일 배포망에서 받고, 그 주소가 막혀 있거나 실패하면 깃허브 API로 한 번 더 받아 봅니다.
     var url = safeUrl(file.url);
-    if (!url) throw new Error("fail");
-    var res = await fetch(url, { cache: "no-store" });
-    if (!res.ok) throw new Error("fail");
-    return new Uint8Array(await res.arrayBuffer());
+    try {
+      if (!url) throw new Error("fail");
+      var res = await fetch(url, { cache: "no-store" });
+      if (!res.ok) throw new Error("fail");
+      return new Uint8Array(await res.arrayBuffer());
+    } catch (e) {
+      var alt = await ghFetch(ghUrl("data/pub/" + file.id) + "?ref=" + encodeURIComponent(GH.branch), { raw: true });
+      if (!alt) throw new Error("fail");
+      return new Uint8Array(await alt.arrayBuffer());
+    }
   }
   // 받아 온 내용을 이 기기에 파일로 저장합니다.
   function saveBlob(bytes, name, type) {
@@ -513,25 +526,18 @@
     document.body.appendChild(link); link.click(); link.remove();
     setTimeout(function () { URL.revokeObjectURL(link.href); }, 60000);
   }
-  // 파일 하나를 여는 단추. text 를 주면 그 글자로, 없으면 "이름 · 크기"로 보입니다.
-  // 공개 카테고리에서는 새 창에서 여는 링크, 잠긴 카테고리에서는 누르면 내려받습니다.
+  // 파일 이름이 적힌 단추. 어느 카테고리에서든 누르면 바로 내려받습니다.
+  // text 를 주면 그 글자로, 없으면 "이름 · 크기"로 보입니다.
   function fileChip(file, text) {
-    var label = text || (file.name + (file.size ? " · " + sizeText(file.size) : ""));
-    if (!LOCKED) {
-      var url = safeUrl(file.url);
-      var a = el(url ? "a" : "span", "file-chip", label);
-      if (url) { a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; }
-      return a;
-    }
-    return downloadButton(file, label, "file-chip");
+    return downloadButton(file, text || (file.name + (file.size ? " · " + sizeText(file.size) : "")), "file-chip");
   }
   // 파일 하나를 내려받는 단추.
   function downloadButton(file, text, cls) {
     var label = text || "다운로드";
     var b = btn(label, cls || "file-chip dl", async function () {
-      b.disabled = true; b.textContent = "받는 중";
+      b.disabled = true; b.textContent = "받는 중…";
       try { saveBlob(await fileBytes(file), file.name, file.type); b.textContent = label; }
-      catch (e) { b.textContent = "다시 누르기"; }
+      catch (e) { b.textContent = "받지 못했습니다. 다시 누르기"; }
       b.disabled = false;
     });
     b.setAttribute("aria-label", file.name + " " + label);
@@ -807,8 +813,7 @@
           meta.appendChild(el("strong", null, x.name));
           meta.appendChild(el("span", null, sizeText(x.size) || "크기 정보 없음"));
           row.appendChild(meta);
-          // 파일마다 다운로드 단추. 공개 카테고리에서는 새 창에서 바로 여는 단추도 함께 둡니다.
-          if (!LOCKED) row.appendChild(fileChip(x, "열기"));
+          // 파일마다 다운로드 단추
           row.appendChild(downloadButton(x, "다운로드"));
           rows.appendChild(row);
         });
