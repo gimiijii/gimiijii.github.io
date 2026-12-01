@@ -11,6 +11,8 @@ data 브랜치의 data/inbox/ 에 넣을 두 파일(<id>.json, <id>.bin)을 만�
 
 space: docs, assess, archive, research, games, worksheets, simulations
 into first: 새 글을 만들지 않고 그 폴더의 첫 글에 첨부로 붙입니다.
+into title: 새 글을 만들지 않고 --title 과 제목이 같은 기존 글에 첨부로 붙입니다. (--folder 를 비우면 모든 폴더에서 찾음)
+note: into title 일 때 그 글의 내용 끝에 덧붙일 한 줄.
 """
 import argparse, base64, json, mimetypes, os, secrets, sys
 from cryptography.hazmat.primitives import hashes
@@ -35,7 +37,8 @@ def main():
     ap.add_argument("--space", required=True)
     ap.add_argument("--folder", default="")
     ap.add_argument("--title", default="")
-    ap.add_argument("--into", default="", choices=["", "first"])
+    ap.add_argument("--into", default="", choices=["", "first", "title"])
+    ap.add_argument("--note", default="")
     ap.add_argument("files", nargs="+")
     a = ap.parse_args()
 
@@ -51,7 +54,7 @@ def main():
         key, fiv, miv = secrets.token_bytes(32), secrets.token_bytes(12), secrets.token_bytes(12)
         aes = AESGCM(key)
         meta = {
-            "space": a.space, "folder": a.folder, "title": a.title, "into": a.into,
+            "space": a.space, "folder": a.folder, "title": a.title, "into": a.into, "note": a.note,
             "name": os.path.basename(path), "size": len(data),
             "type": mimetypes.guess_type(path)[0] or "", "fiv": b64(fiv),
         }

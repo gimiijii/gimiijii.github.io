@@ -1437,6 +1437,28 @@
   function placeInbox(data, meta, file, made) {
     var name = String(meta.folder || ""), fi = -1;
     data.folders.forEach(function (f, i) { if (fi < 0 && f.name === name) fi = i; });
+    // into "title": 새 글을 만들지 않고, 제목이 같은 기존 글을 찾아 거기에 붙입니다. (폴더를 안 적으면 모든 폴더에서 찾습니다.)
+    if (meta.into === "title") {
+      var want = String(meta.title || "").replace(/\s+/g, ""), hit = made["t|" + name + "|" + want];
+      if (!hit) {
+        var exact = [], loose = [];
+        data.folders.forEach(function (f, i) {
+          if (name && i !== fi) return;
+          f.items.forEach(function (it) {
+            var t = String(it.title || "").replace(/\s+/g, "");
+            if (!want || !t) return;
+            if (t === want) exact.push(it); else if (t.indexOf(want) >= 0 || want.indexOf(t) >= 0) loose.push(it);
+          });
+        });
+        var found = exact.length ? exact : loose;
+        if (found.length !== 1) throw new Error("nopost");
+        hit = made["t|" + name + "|" + want] = found[0];
+        if (meta.note) hit.body = (hit.body.trim() ? hit.body.replace(/\s+$/, "") + "\n" : "") + String(meta.note);
+      }
+      if (hit.files.length >= MAX_FILES) throw new Error("many");
+      hit.files.push(file);
+      return;
+    }
     if (fi < 0) {
       if (name) { data.folders.push({ name: name, items: [] }); fi = data.folders.length - 1; }
       else { if (!data.folders.length) data.folders.push({ name: FIRST_FOLDER, items: [] }); fi = 0; }
@@ -1480,7 +1502,10 @@
       S.note = "Claude가 보낸 파일 " + taken.length + "개를 받았습니다."; S.noteKind = "ok";
     } catch (e) {
       if (done.length && B.canEdit()) B.drop(done);
-      S.note = uploadError(e); S.noteKind = "error";
+      S.note = e && e.message === "nopost" ? "파일을 붙일 글을 찾지 못했습니다. 글 제목을 확인해 주세요."
+        : e && e.message === "many" ? "그 글에는 파일을 더 붙일 수 없습니다. (글 하나에 " + MAX_FILES + "개까지)"
+        : uploadError(e);
+      S.noteKind = "error";
     }
     S.busy = false; showView();
   }
