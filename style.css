@@ -236,6 +236,15 @@ input[type="password"], input.plain, textarea.plain {
 .file-meta strong { overflow-wrap: anywhere; font-weight: 600; }
 .file-meta span { color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
 .file-row .file-chip { flex: none; }
+.file-row { flex-wrap: wrap; }
+.file-meta { flex-basis: 140px; }
+.file-chip.dl { background: var(--accent); border-color: var(--accent); color: var(--surface); font-weight: 600; }
+.file-chip.dl:hover { filter: brightness(1.08); }
+.file-chip:disabled { opacity: 0.6; cursor: default; }
+.files-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.files-count { color: var(--muted); font-size: 0.88rem; font-weight: 600; }
+.btn.ghost.small.dl-all { color: var(--accent); border-color: var(--accent); font-weight: 600; }
+.detail-head .dl-all { margin-left: auto; }
 .folder .items { border-top: 1px solid var(--line); margin-top: 8px; }
 .folder .item-body.clamp { -webkit-line-clamp: 3; }
 .folder .items li:last-child { border-bottom: 0; }

@@ -496,7 +496,25 @@
     return ERRORS[code] || ERRORS.fail;
   }
 
+  // 파일 내용을 가져옵니다. 잠긴 카테고리는 암호를 풀고, 공개 카테고리는 저장소에서 받아 옵니다.
+  async function fileBytes(file) {
+    if (LOCKED) return GHS.download(file);
+    var url = safeUrl(file.url);
+    if (!url) throw new Error("fail");
+    var res = await fetch(url, { cache: "no-store" });
+    if (!res.ok) throw new Error("fail");
+    return new Uint8Array(await res.arrayBuffer());
+  }
+  // 받아 온 내용을 이 기기에 파일로 저장합니다.
+  function saveBlob(bytes, name, type) {
+    var link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([bytes], { type: type || "application/octet-stream" }));
+    link.download = name;
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(function () { URL.revokeObjectURL(link.href); }, 60000);
+  }
   // 파일 하나를 여는 단추. text 를 주면 그 글자로, 없으면 "이름 · 크기"로 보입니다.
+  // 공개 카테고리에서는 새 창에서 여는 링크, 잠긴 카테고리에서는 누르면 내려받습니다.
   function fileChip(file, text) {
     var label = text || (file.name + (file.size ? " · " + sizeText(file.size) : ""));
     if (!LOCKED) {
@@ -505,17 +523,81 @@
       if (url) { a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; }
       return a;
     }
-    var b = btn(label, "file-chip", async function () {
-      b.disabled = true; var old = b.textContent; b.textContent = "여는 중";
+    return downloadButton(file, label, "file-chip");
+  }
+  // 파일 하나를 내려받는 단추.
+  function downloadButton(file, text, cls) {
+    var label = text || "다운로드";
+    var b = btn(label, cls || "file-chip dl", async function () {
+      b.disabled = true; b.textContent = "받는 중";
+      try { saveBlob(await fileBytes(file), file.name, file.type); b.textContent = label; }
+      catch (e) { b.textContent = "다시 누르기"; }
+      b.disabled = false;
+    });
+    b.setAttribute("aria-label", file.name + " " + label);
+    return b;
+  }
+
+  /* 여러 파일을 ZIP 하나로 묶기 (압축 없이 담기만 합니다). 한글 파일 이름도 그대로 들어갑니다. */
+  var CRC_TABLE = null;
+  function crc32(bytes) {
+    if (!CRC_TABLE) {
+      CRC_TABLE = new Uint32Array(256);
+      for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; CRC_TABLE[n] = c >>> 0; }
+    }
+    var crc = 0xFFFFFFFF;
+    for (var i = 0; i < bytes.length; i++) crc = CRC_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+    return (crc ^ 0xFFFFFFFF) >>> 0;
+  }
+  function zipFiles(entries) {   // entries: [{ name, bytes }]
+    var now = new Date();
+    var time = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+    var date = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+    var parts = [], central = [], offset = 0;
+    entries.forEach(function (e) {
+      var name = utf8(e.name), crc = crc32(e.bytes), size = e.bytes.length;
+      var head = new DataView(new ArrayBuffer(30));
+      head.setUint32(0, 0x04034b50, true); head.setUint16(4, 20, true); head.setUint16(6, 0x0800, true);   // 0x0800: 이름이 UTF-8
+      head.setUint16(8, 0, true); head.setUint16(10, time, true); head.setUint16(12, date, true);
+      head.setUint32(14, crc, true); head.setUint32(18, size, true); head.setUint32(22, size, true);
+      head.setUint16(26, name.length, true); head.setUint16(28, 0, true);
+      parts.push(new Uint8Array(head.buffer), name, e.bytes);
+      var cen = new DataView(new ArrayBuffer(46));
+      cen.setUint32(0, 0x02014b50, true); cen.setUint16(4, 20, true); cen.setUint16(6, 20, true); cen.setUint16(8, 0x0800, true);
+      cen.setUint16(10, 0, true); cen.setUint16(12, time, true); cen.setUint16(14, date, true);
+      cen.setUint32(16, crc, true); cen.setUint32(20, size, true); cen.setUint32(24, size, true);
+      cen.setUint16(28, name.length, true); cen.setUint32(42, offset, true);
+      central.push(new Uint8Array(cen.buffer), name);
+      offset += 30 + name.length + size;
+    });
+    var centralSize = central.reduce(function (n, p) { return n + p.length; }, 0);
+    var end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true); end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true);
+    end.setUint32(12, centralSize, true); end.setUint32(16, offset, true);
+    return new Blob(parts.concat(central, [new Uint8Array(end.buffer)]), { type: "application/zip" });
+  }
+  // 파일 여러 개를 한 번에 내려받는 단추: 하나씩 받아 와서 ZIP 하나로 묶어 저장합니다.
+  function downloadAllButton(files, zipName, text) {
+    var label = text + " (" + files.length + "개)";
+    var b = btn(label, "btn ghost small dl-all", async function () {
+      b.disabled = true;
       try {
-        var bytes = await GHS.download(file);
-        var link = document.createElement("a");
-        link.href = URL.createObjectURL(new Blob([bytes], { type: file.type || "application/octet-stream" }));
-        link.download = file.name;
-        document.body.appendChild(link); link.click(); link.remove();
-        setTimeout(function () { URL.revokeObjectURL(link.href); }, 60000);
-        b.textContent = old;
-      } catch (e) { b.textContent = "다시 누르기"; }
+        var entries = [], used = {};
+        for (var i = 0; i < files.length; i++) {
+          b.textContent = "받는 중 " + (i + 1) + "/" + files.length;
+          var name = files[i].name || "파일";
+          // 같은 이름이 또 있으면 (2), (3)을 붙여 구분합니다.
+          if (used[name]) {
+            var dot = name.lastIndexOf("."), stem = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : "";
+            name = stem + " (" + (used[files[i].name] + 1) + ")" + ext;
+          }
+          used[files[i].name || "파일"] = (used[files[i].name || "파일"] || 0) + 1;
+          entries.push({ name: name, bytes: await fileBytes(files[i]) });
+        }
+        var safe = String(zipName || "첨부파일").replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").slice(0, 80) || "첨부파일";
+        saveBlob(zipFiles(entries), safe + ".zip", "application/zip");
+        b.textContent = label;
+      } catch (e) { b.textContent = "받지 못했습니다. 다시 누르기"; }
       b.disabled = false;
     });
     return b;
@@ -668,6 +750,12 @@
     var fileCount = f.items.reduce(function (n, it) { return n + it.files.length; }, 0);
     title.appendChild(h);
     title.appendChild(el("span", "count", "글 " + f.items.length + " · 첨부파일 " + fileCount));
+    // 이 폴더의 첨부파일을 모두 한 번에 받기
+    if (fileCount > 1) {
+      var everything = [];
+      f.items.forEach(function (it) { it.files.forEach(function (x) { everything.push(x); }); });
+      title.appendChild(downloadAllButton(everything, f.name || "자료", "폴더 전체 다운로드"));
+    }
     root.appendChild(title);
     viewToolbar(canEdit, fi);
 
@@ -688,6 +776,12 @@
         art.appendChild(head);
       }
       if (it.body) art.appendChild(el("p", "item-body", it.body));
+      if (it.files.length > 1) {
+        var allBar = el("div", "files-bar");
+        allBar.appendChild(el("span", "files-count", "첨부파일 " + it.files.length + "개"));
+        allBar.appendChild(downloadAllButton(it.files, it.title || f.name || "첨부파일", "전체 다운로드"));
+        art.appendChild(allBar);
+      }
       if (it.files.length) {
         var rows = el("div", "file-rows");
         it.files.forEach(function (x, xi) {
@@ -713,7 +807,9 @@
           meta.appendChild(el("strong", null, x.name));
           meta.appendChild(el("span", null, sizeText(x.size) || "크기 정보 없음"));
           row.appendChild(meta);
-          row.appendChild(fileChip(x, LOCKED ? "받기" : "열기"));
+          // 파일마다 다운로드 단추. 공개 카테고리에서는 새 창에서 바로 여는 단추도 함께 둡니다.
+          if (!LOCKED) row.appendChild(fileChip(x, "열기"));
+          row.appendChild(downloadButton(x, "다운로드"));
           rows.appendChild(row);
         });
         art.appendChild(rows);
