@@ -195,14 +195,23 @@ input[type="password"], input.plain, textarea.plain {
 .folder.expanded { height: auto; min-height: 300px; }
 .folder-body { flex: 1; min-height: 0; overflow: hidden; position: relative; }
 .folder.expanded .folder-body { overflow: visible; }
-.folder.has-more:not(.expanded) .folder-body::after {
-  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 44px; pointer-events: none;
-  background: linear-gradient(to bottom, transparent, var(--surface));
-}
 .expand {
   font: inherit; font-size: 0.88rem; font-weight: 600; color: var(--accent);
   background: var(--accent-soft); border: 0; border-radius: 8px; padding: 7px 10px; cursor: pointer; flex: none;
 }
+/* 접힌 카드: 글 제목만 한 줄씩. 펼치면 내용과 첨부파일까지 보입니다. */
+.only-compact { display: none; }
+.folder.compact:not(.expanded) .item-body,
+.folder.compact:not(.expanded) .file-list { display: none; }
+.folder.compact:not(.expanded) .only-compact { display: block; }
+.folder.compact:not(.expanded) .item-row { flex-direction: row; align-items: baseline; gap: 8px; padding: 5px 0; }
+.folder.compact:not(.expanded) .item-title strong { font-size: 0.95rem; }
+/* 제목만 추려도 넘칠 만큼 글이 많으면, 카드 크기는 그대로 두고 카드 안에서 스크롤합니다. */
+.folder.compact:not(.expanded) .folder-body { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-right: 4px; }
+.folder.compact:not(.expanded) .item-title { flex: 1; min-width: 0; }
+.folder.compact:not(.expanded) .item-title strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder.compact:not(.expanded) a.item-title strong::after { content: none; }
+.item-attach { flex: none; color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
 .folder-name { color: inherit; text-decoration: none; }
 .folder-name:hover { color: var(--accent); text-decoration: underline; }
 

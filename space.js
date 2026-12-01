@@ -709,6 +709,13 @@
             head.appendChild(el("strong", null, it.title || url));
             li.appendChild(head);
           }
+          else {
+            // 제목 없는 글: 접힌 카드에서 제목 자리에 보여 줄 이름 (첫 파일 이름이나 글 첫 줄)
+            var alt = el("div", "item-title only-compact");
+            alt.appendChild(el("strong", null, (it.files[0] && it.files[0].name) || it.body.split("\n")[0] || "글"));
+            li.appendChild(alt);
+          }
+          if (it.files.length) li.appendChild(el("span", "item-attach only-compact", "첨부 " + it.files.length));
           if (it.body) li.appendChild(el("p", "item-body clamp", it.body));
           if (it.files.length) {
             var chips = el("div", "file-list");
@@ -720,9 +727,10 @@
         body.appendChild(ul);
         grid.appendChild(sec);
 
-        // 모든 폴더 카드는 같은 크기입니다. 내용이 넘치면 '펼치기'로 다 볼 수 있습니다.
+        // 모든 폴더 카드는 같은 크기입니다. 내용이 넘치면 글 제목만 한 줄씩 추려서 보여 주고,
+        // '펼치기'를 누르면 글 내용과 첨부파일까지 다 보입니다.
         if (body.scrollHeight > body.clientHeight + 4) {
-          sec.classList.add("has-more");
+          sec.classList.add("has-more", "compact");
           var expand = btn("펼치기", "expand", function () {
             var open = sec.classList.toggle("expanded");
             expand.textContent = open ? "접기" : "펼치기";
