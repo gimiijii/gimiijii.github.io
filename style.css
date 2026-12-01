@@ -224,6 +224,11 @@ input[type="password"], input.plain, textarea.plain {
 }
 .detail-item .item-title strong { font-size: 1.12rem; }
 .file-rows { display: flex; flex-direction: column; gap: 8px; position: relative; }
+.detail-list { display: flex; flex-direction: column; gap: 16px; position: relative; max-width: 820px; }
+.detail-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.detail-top .post-grip { margin-left: auto; }
+.edit-files { position: relative; }
+.edit-file.dragging { background: var(--surface); border-radius: 8px; }
 .file-row {
   display: flex; align-items: center; gap: 10px;
   border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 10px 12px;

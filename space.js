@@ -772,15 +772,36 @@
       root.appendChild(e);
       return;
     }
+    var list = el("div", "detail-list");
+    root.appendChild(list);
     f.items.forEach(function (it, ii) {
       var art = el("article", "detail-item");
+      art.dataset.index = String(ii);
       var url = safeUrl(it.url);
+      var top = el("div", "detail-top");
       if (it.title || url) {
         var head = el(url ? "a" : "div", "item-title");
         if (url) { head.href = url; head.target = "_blank"; head.rel = "noopener noreferrer"; }
         head.appendChild(el("strong", null, it.title || url));
-        art.appendChild(head);
+        top.appendChild(head);
       }
+      // 글 순서 바꾸기: 글 오른쪽 위 손잡이를 잡고 위아래로 끌어다 놓습니다.
+      if (canEdit && f.items.length > 1) {
+        var pgrip = gripButton("끌어서 글 순서 바꾸기");
+        pgrip.classList.add("post-grip");
+        makeDraggable(pgrip, art, list, ii, {
+          selector: ".detail-item",
+          onDrop: function (order) { savePostOrder(fi, order); },
+          onKey: function (index, step) {
+            var to = index + step; if (to < 0 || to >= f.items.length) return;
+            var order = f.items.map(function (_, n) { return n; });
+            order.splice(to, 0, order.splice(index, 1)[0]);
+            savePostOrder(fi, order);
+          }
+        });
+        top.appendChild(pgrip);
+      }
+      if (top.childNodes.length) art.appendChild(top);
       if (it.body) art.appendChild(el("p", "item-body", it.body));
       if (it.files.length > 1) {
         var allBar = el("div", "files-bar");
@@ -819,7 +840,7 @@
         });
         art.appendChild(rows);
       }
-      root.appendChild(art);
+      list.appendChild(art);
     });
   }
 
@@ -955,6 +976,20 @@
     S.busy = false; showView();
   }
 
+  // 폴더 안 글의 순서를 바꿔 저장합니다. order: 놓인 순서대로 적은 원래 글 번호들.
+  async function savePostOrder(fi, order) {
+    var items = S.data.folders[fi].items;
+    var same = order.every(function (n, i) { return n === i; });
+    if (same || order.length !== items.length || S.busy) { if (!same) showView(); return; }
+    var data = clone(S.data);
+    data.folders[fi].items = order.map(function (n) { return data.folders[fi].items[n]; });
+    S.busy = true; S.note = "순서를 저장하는 중입니다."; S.noteKind = "";
+    var prev = S.data; S.data = data; showView();
+    try { await B.save(data); S.note = "글 순서를 바꿨습니다."; S.noteKind = "ok"; }
+    catch (e) { S.data = prev; S.note = explain(e); S.noteKind = "error"; }
+    S.busy = false; showView();
+  }
+
   // 글 하나에 붙은 첨부파일의 순서를 바꿔 저장합니다. order: 놓인 순서대로 적은 원래 파일 번호들.
   async function saveFileOrder(fi, ii, order) {
     var files = S.data.folders[fi].items[ii].files;
@@ -1023,8 +1058,30 @@
 
     // 첨부파일: 글 하나에 최대 MAX_FILES 개
     var attached = el("div", "edit-files");
+    function arrange(order) {
+      var copy = it.files.slice();
+      it.files.length = 0;
+      order.forEach(function (n) { it.files.push(copy[n]); });
+      showEdit();
+    }
     it.files.forEach(function (x, xi) {
       var line = el("div", "edit-file");
+      line.dataset.index = String(xi);
+      // 첨부파일 순서 바꾸기: 손잡이를 잡고 위아래로 끕니다. 저장을 눌러야 반영됩니다.
+      if (it.files.length > 1) {
+        var fgrip = gripButton("끌어서 첨부파일 순서 바꾸기");
+        makeDraggable(fgrip, line, attached, xi, {
+          selector: ".edit-file",
+          onDrop: arrange,
+          onKey: function (index, step) {
+            var to = index + step; if (to < 0 || to >= it.files.length) return;
+            var order = it.files.map(function (_, n) { return n; });
+            order.splice(to, 0, order.splice(index, 1)[0]);
+            arrange(order);
+          }
+        });
+        line.appendChild(fgrip);
+      }
       line.appendChild(el("span", "file-chip static", x.name + (x.size ? " · " + sizeText(x.size) : "")));
       line.appendChild(btn("떼기", "btn ghost", function () { it.files.splice(xi, 1); showEdit(); }));
       attached.appendChild(line);
