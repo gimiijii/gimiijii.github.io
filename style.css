@@ -212,6 +212,23 @@ input[type="password"], input.plain, textarea.plain {
 .folder.compact:not(.expanded) .item-title strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .folder.compact:not(.expanded) a.item-title strong::after { content: none; }
 .item-attach { flex: none; color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+/* 접힌 카드에서 글 하나만 펼치기 */
+.row-toggle { flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; align-self: center; }
+.row-toggle:hover { background: var(--accent-soft); color: var(--accent); }
+.row-toggle svg { width: 12px; height: 12px; }
+.row-toggle.nothing { visibility: hidden; }
+.folder.compact:not(.expanded) .row-toggle.only-compact { display: inline-grid; place-items: center; }
+.folder.compact:not(.expanded) div.item-title { cursor: pointer; }
+.folder.compact:not(.expanded) .item-row { gap: 4px; }
+.folder.compact:not(.expanded) .item-row.open { flex-wrap: wrap; }
+.folder.compact:not(.expanded) .item-row.open .row-toggle svg { transform: rotate(90deg); }
+.folder.compact:not(.expanded) .item-row.open .item-title strong { white-space: normal; color: var(--accent); }
+.folder.compact:not(.expanded) .item-row.open .item-body { display: block; -webkit-line-clamp: unset; overflow: visible; flex-basis: 100%; padding: 2px 0 2px 26px; }
+.folder.compact:not(.expanded) .item-row.open .file-list { display: flex; flex-basis: 100%; padding: 2px 0 6px 26px; }
+/* 글을 하나라도 펼치면 그 카드만 내용에 맞게 늘어납니다. */
+.folder.some-open { height: auto; min-height: 300px; }
+.folder.compact.some-open:not(.expanded) .folder-body { overflow: visible; }
+@media (prefers-reduced-motion: no-preference) { .row-toggle svg { transition: transform 0.15s; } }
 .folder-name { color: inherit; text-decoration: none; }
 .folder-name:hover { color: var(--accent); text-decoration: underline; }
 

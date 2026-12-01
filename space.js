@@ -702,16 +702,29 @@
         f.items.forEach(function (it) {
           var li = el("li", "item-row");
           var url = safeUrl(it.url);
+          // 접힌 카드에서 글 하나만 펼치는 단추 (제목 앞의 작은 화살표). 제목을 눌러도 펼쳐집니다.
+          var tog = btn("", "row-toggle only-compact", function () {
+            var open = li.classList.toggle("open");
+            tog.setAttribute("aria-expanded", String(open));
+            tog.setAttribute("aria-label", open ? "이 글 접기" : "이 글 펼치기");
+            sec.classList.toggle("some-open", !!sec.querySelector(".item-row.open"));
+          });
+          tog.innerHTML = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2l4 4-4 4"/></svg>';
+          tog.setAttribute("aria-expanded", "false"); tog.setAttribute("aria-label", "이 글 펼치기");
+          if (!it.body && !it.files.length) tog.classList.add("nothing");   // 펼칠 내용이 없는 글
+          li.appendChild(tog);
           // 제목도 링크도 없으면 제목 줄을 만들지 않습니다. 파일만 올린 글은 파일만 보입니다.
           if (it.title || url) {
             var head = el(url ? "a" : "div", "item-title");
             if (url) { head.href = url; head.target = "_blank"; head.rel = "noopener noreferrer"; }
+            else head.addEventListener("click", function () { if (sec.classList.contains("compact") && !sec.classList.contains("expanded")) tog.click(); });
             head.appendChild(el("strong", null, it.title || url));
             li.appendChild(head);
           }
           else {
             // 제목 없는 글: 접힌 카드에서 제목 자리에 보여 줄 이름 (첫 파일 이름이나 글 첫 줄)
             var alt = el("div", "item-title only-compact");
+            alt.addEventListener("click", function () { tog.click(); });
             alt.appendChild(el("strong", null, (it.files[0] && it.files[0].name) || it.body.split("\n")[0] || "글"));
             li.appendChild(alt);
           }
@@ -733,6 +746,10 @@
           sec.classList.add("has-more", "compact");
           var expand = btn("펼치기", "expand", function () {
             var open = sec.classList.toggle("expanded");
+            // 전체를 펼치거나 접으면, 글 하나씩 펼쳐 둔 것은 처음 상태로 돌립니다.
+            sec.classList.remove("some-open");
+            Array.prototype.forEach.call(sec.querySelectorAll(".item-row.open"), function (r) { r.classList.remove("open"); });
+            Array.prototype.forEach.call(sec.querySelectorAll(".row-toggle"), function (t) { t.setAttribute("aria-expanded", "false"); });
             expand.textContent = open ? "접기" : "펼치기";
             expand.setAttribute("aria-expanded", String(open));
           });
