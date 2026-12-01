@@ -212,6 +212,21 @@ input[type="password"], input.plain, textarea.plain {
 .folder.compact:not(.expanded) .item-title strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .folder.compact:not(.expanded) a.item-title strong::after { content: none; }
 .item-attach { flex: none; color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+/* 폴더 카드 안에서 글 순서 바꾸기: 글 왼쪽의 작은 손잡이 */
+.folder .items { position: relative; }
+.folder .item-row.sortable { position: relative; padding-left: 32px; }
+.grip.mini { position: absolute; left: 0; top: 12px; width: 24px; height: 24px; border-radius: 6px; }
+.grip.mini svg { width: 12px; height: 12px; }
+.folder.compact:not(.expanded) .item-row.sortable { padding-left: 28px; }
+.folder.compact:not(.expanded) .grip.mini { top: 4px; }
+.item-row.dragging { background: var(--surface); border-radius: 8px; border-bottom-color: transparent; }
+/* 폴더 수정 화면에서 글 순서 바꾸기 */
+.edit-items { display: flex; flex-direction: column; position: relative; }
+.edit-items > .edit-item { background: var(--surface); }
+.edit-row-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
+.edit-row-no { color: var(--muted); font-size: 0.85rem; font-weight: 600; }
+.edit-items > .edit-item.dragging { border-radius: 10px; padding: 14px 10px; }
+
 /* 접힌 카드에서 글 하나만 펼치기 */
 .row-toggle { flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; align-self: center; }
 .row-toggle:hover { background: var(--accent-soft); color: var(--accent); }

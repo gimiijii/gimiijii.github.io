@@ -699,9 +699,22 @@
         sec.appendChild(body);
         if (!f.items.length) { body.appendChild(el("p", "folder-empty", "아직 항목이 없어요.")); grid.appendChild(sec); return; }
         var ul = el("ul", "items");
-        f.items.forEach(function (it) {
+        f.items.forEach(function (it, ii) {
           var li = el("li", "item-row");
+          li.dataset.index = String(ii);
           var url = safeUrl(it.url);
+          // 글 순서 바꾸기: 글 왼쪽의 손잡이를 잡고 위아래로 끌어다 놓습니다. 놓으면 바로 저장됩니다.
+          if (canEdit && f.items.length > 1) {
+            li.classList.add("sortable");
+            var rgrip = gripButton("끌어서 글 순서 바꾸기");
+            rgrip.classList.add("mini");
+            makeDraggable(rgrip, li, ul, ii, {
+              selector: ".item-row",
+              onDrop: function (order) { savePostOrder(fi, order); },
+              onKey: function (index, step) { movePost(fi, index, step); }
+            });
+            li.appendChild(rgrip);
+          }
           // 접힌 카드에서 글 하나만 펼치는 단추 (제목 앞의 작은 화살표). 제목을 눌러도 펼쳐집니다.
           var tog = btn("", "row-toggle only-compact", function () {
             var open = li.classList.toggle("open");
@@ -817,12 +830,7 @@
         makeDraggable(pgrip, art, list, ii, {
           selector: ".detail-item",
           onDrop: function (order) { savePostOrder(fi, order); },
-          onKey: function (index, step) {
-            var to = index + step; if (to < 0 || to >= f.items.length) return;
-            var order = f.items.map(function (_, n) { return n; });
-            order.splice(to, 0, order.splice(index, 1)[0]);
-            savePostOrder(fi, order);
-          }
+          onKey: function (index, step) { movePost(fi, index, step); }
         });
         top.insertBefore(pgrip, top.firstChild);   // 손잡이는 글 왼쪽 맨 위
       }
@@ -1001,6 +1009,15 @@
     S.busy = false; showView();
   }
 
+  // 방향키로 글을 한 칸 위(-1)나 아래(+1)로 옮깁니다.
+  function movePost(fi, index, step) {
+    var count = S.data.folders[fi].items.length, to = index + step;
+    if (to < 0 || to >= count) return;
+    var order = [];
+    for (var n = 0; n < count; n++) order.push(n);
+    order.splice(to, 0, order.splice(index, 1)[0]);
+    savePostOrder(fi, order);
+  }
   // 폴더 안 글의 순서를 바꿔 저장합니다. order: 놓인 순서대로 적은 원래 글 번호들.
   async function savePostOrder(fi, order) {
     var items = S.data.folders[fi].items;
@@ -1172,12 +1189,41 @@
         head.appendChild(name);
         head.appendChild(btn("폴더 지우기", "btn ghost danger", function () { S.draft.folders.splice(sc.index, 1); sc.gone = true; showEdit(); }));
         box.appendChild(head);
+        var rowsBox = el("div", "edit-items");
+        function arrangePosts(order) {
+          var copy = f.items.slice();
+          f.items.length = 0;
+          order.forEach(function (n) { f.items.push(copy[n]); });
+          showEdit();
+        }
         f.items.forEach(function (it, ii) {
-          box.appendChild(itemRow(it, function () { save(true); }, function () { f.items.splice(ii, 1); showEdit(); }));
+          var row = itemRow(it, function () { save(true); }, function () { f.items.splice(ii, 1); showEdit(); });
+          row.dataset.index = String(ii);
+          // 글 순서 바꾸기: 글 칸 왼쪽 위 손잡이. 저장을 눌러야 반영됩니다.
+          if (f.items.length > 1) {
+            var bar = el("div", "edit-row-head");
+            var egrip = gripButton("끌어서 글 순서 바꾸기");
+            makeDraggable(egrip, row, rowsBox, ii, {
+              selector: ".edit-items > .edit-item",
+              onDrop: arrangePosts,
+              onKey: function (index, step) {
+                var to = index + step; if (to < 0 || to >= f.items.length) return;
+                var order = f.items.map(function (_, n) { return n; });
+                order.splice(to, 0, order.splice(index, 1)[0]);
+                arrangePosts(order);
+              }
+            });
+            bar.appendChild(egrip);
+            bar.appendChild(el("span", "edit-row-no", "글 " + (ii + 1)));
+            row.insertBefore(bar, row.firstChild);
+          }
+          rowsBox.appendChild(row);
         });
-        box.appendChild(btn("이 폴더에 글 추가", "btn ghost add", function () {
+        box.appendChild(rowsBox);
+        // 새 글은 맨 위에 생기므로, 추가 단추도 글 목록 위에 둡니다.
+        box.insertBefore(btn("이 폴더에 글 추가", "btn ghost add", function () {
           f.items.unshift({ title: "", url: "", body: "", files: [] }); S.focusNew = true; showEdit();
-        }));
+        }), rowsBox);
         root.appendChild(box);
       }
     }
