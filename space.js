@@ -636,9 +636,10 @@
       pick.addEventListener("change", function () { if (pick.files && pick.files.length) quickUpload(Array.prototype.slice.call(pick.files), folderIndex || 0); });
       var writeBtn = btn("글쓰기", "btn", function () { startNew(folderIndex || 0); });
       var upBtn = btn("파일 올리기", "btn ghost", function () { pick.click(); });
-      var bar = [writeBtn, upBtn];
-      if (folderIndex === null) bar.push(btn("폴더 추가", "btn ghost", function () { startFolder(0, true); }));
+      var bar;
+      if (folderIndex === null) bar = [btn("폴더 추가", "btn", function () { startFolder(0, true); })];
       else {
+        bar = [writeBtn, upBtn];
         bar.push(btn("폴더 수정", "btn ghost", function () { startFolder(folderIndex, false); }));
         var delBtn = btn("폴더 삭제", "btn ghost danger", function () {
           var ask = el("div", "confirm-bar");
@@ -672,7 +673,7 @@
     if (!countItems(S.data)) {
       var e = el("div", "empty");
       e.appendChild(el("strong", null, "아직 올라온 자료가 없어요"));
-      e.appendChild(document.createTextNode(canEdit ? "글쓰기나 파일 올리기를 눌러 채워 보세요." : "준비되는 대로 여기에 올라옵니다."));
+      e.appendChild(document.createTextNode(canEdit ? "폴더 추가를 눌러 채워 보세요." : "준비되는 대로 여기에 올라옵니다."));
       root.appendChild(e);
     } else {
       var grid = el("div", "folders");
