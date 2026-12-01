@@ -212,6 +212,19 @@ input[type="password"], input.plain, textarea.plain {
 .folder.compact:not(.expanded) .item-title strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .folder.compact:not(.expanded) a.item-title strong::after { content: none; }
 .item-attach { flex: none; color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+/* 폴더 삭제 확인 */
+.confirm-bar {
+  display: flex; flex-direction: column; gap: 8px;
+  border: 1px solid var(--danger); border-radius: 10px; padding: 10px 12px; margin-top: 6px;
+  background: var(--surface); font-size: 0.9rem;
+}
+.confirm-text { color: var(--danger); font-weight: 600; overflow-wrap: anywhere; }
+.confirm-actions { display: flex; gap: 6px; }
+.btn.danger-fill { background: var(--danger); color: var(--surface); border: 0; }
+.btn.danger-fill.small { color: var(--surface); padding: 7px 14px; font-weight: 600; }
+.folder-head .btn.small.danger { color: var(--danger); }
+.folder.asking { height: auto; min-height: 300px; }
+
 /* 폴더 카드 안에서 글 순서 바꾸기: 글 왼쪽의 작은 손잡이 */
 .folder .items { position: relative; }
 .folder .item-row.sortable { position: relative; padding-left: 32px; }

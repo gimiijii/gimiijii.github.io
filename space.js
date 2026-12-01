@@ -638,7 +638,16 @@
       var upBtn = btn("파일 올리기", "btn ghost", function () { pick.click(); });
       var bar = [writeBtn, upBtn];
       if (folderIndex === null) bar.push(btn("폴더 추가", "btn ghost", function () { startFolder(0, true); }));
-      else bar.push(btn("폴더 수정", "btn ghost", function () { startFolder(folderIndex, false); }));
+      else {
+        bar.push(btn("폴더 수정", "btn ghost", function () { startFolder(folderIndex, false); }));
+        var delBtn = btn("폴더 삭제", "btn ghost danger", function () {
+          var ask = el("div", "confirm-bar");
+          askDelete(folderIndex, ask, function () { ask.remove(); });
+          root.insertBefore(ask, delBtn.closest(".vault-bar").nextSibling);
+          delBtn.disabled = true;
+        });
+        bar.push(delBtn);
+      }
       bar.forEach(function (b) { b.disabled = S.busy; });
       root.appendChild(toolbar(LOCKED ? "열림" : "로그인됨", bar));
       root.appendChild(pick);
@@ -691,6 +700,10 @@
           var fedit = btn("수정", "btn ghost small", function () { startFolder(fi, false); });
           fedit.disabled = S.busy;
           acts.appendChild(fedit);
+          // 폴더 삭제: 한 번 더 물어본 뒤에 지웁니다.
+          var fdel = btn("삭제", "btn ghost small danger", function () { confirmDelete(fi, sec, fhead); });
+          fdel.disabled = S.busy;
+          acts.appendChild(fdel);
           fhead.appendChild(acts);
         }
         sec.appendChild(fhead);
@@ -1006,6 +1019,45 @@
     var prev = S.data; S.data = data; showView();   // 놓은 자리 그대로 보여 주고 저장합니다.
     try { await B.save(data); S.note = "폴더 순서를 바꿨습니다."; S.noteKind = "ok"; }
     catch (e) { S.data = prev; S.note = explain(e); S.noteKind = "error"; }
+    S.busy = false; showView();
+  }
+
+  /* ---------- 폴더 삭제 ---------- */
+  // 지우기 전에 무엇이 함께 지워지는지 알려 주고 한 번 더 묻습니다. box 안에 물음과 단추를 그립니다.
+  function askDelete(fi, box, onCancel) {
+    var f = S.data.folders[fi];
+    var files = f.items.reduce(function (n, it) { return n + it.files.length; }, 0);
+    var what = "'" + (f.name || "이름 없는 폴더") + "' 폴더를 지울까요?";
+    if (f.items.length) what += " 글 " + f.items.length + "개" + (files ? "와 첨부파일 " + files + "개" : "") + "도 함께 지워지고, 되돌릴 수 없습니다.";
+    box.textContent = "";
+    box.appendChild(el("span", "confirm-text", what));
+    var row = el("div", "confirm-actions");
+    row.appendChild(btn("지우기", "btn danger-fill small", function () { deleteFolder(fi); }));
+    row.appendChild(btn("취소", "btn ghost small", onCancel));
+    box.appendChild(row);
+  }
+  // 폴더 카드에서: 카드 윗부분을 물음으로 바꿉니다.
+  function confirmDelete(fi, sec, fhead) {
+    if (S.busy || sec.querySelector(".confirm-bar")) return;
+    var ask = el("div", "confirm-bar");
+    askDelete(fi, ask, function () { ask.remove(); sec.classList.remove("asking"); });
+    sec.classList.add("asking");
+    sec.insertBefore(ask, fhead.nextSibling);
+  }
+  async function deleteFolder(fi) {
+    if (S.busy || fi < 0 || fi >= S.data.folders.length) return;
+    var data = clone(S.data);
+    var gone = data.folders.splice(fi, 1)[0];
+    var ids = [];
+    gone.items.forEach(function (it) { it.files.forEach(function (x) { ids.push(x.id); }); });
+    S.busy = true; S.note = "폴더를 지우는 중입니다."; S.noteKind = ""; showView();
+    try {
+      await B.save(data);
+      B.drop(ids);   // 그 폴더에 붙어 있던 파일도 저장소에서 지웁니다.
+      S.data = data; S.note = "폴더를 지웠습니다."; S.noteKind = "ok";
+      // 지운 폴더를 자세히 보던 중이었다면 전체 폴더 화면으로 돌아갑니다.
+      if (/^#folder-/.test(location.hash || "")) { S.busy = false; history.replaceState(null, "", location.pathname + location.search); }
+    } catch (e) { S.note = explain(e); S.noteKind = "error"; }
     S.busy = false; showView();
   }
 
