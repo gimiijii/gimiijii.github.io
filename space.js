@@ -570,6 +570,7 @@
     if (detail !== null) { showDetail(detail, canEdit); return; }
     clear();
     viewToolbar(canEdit, null);
+    if (canEdit && S.inbox && S.inbox.length) inboxBar();
 
     if (!countItems(S.data)) {
       var e = el("div", "empty");
@@ -1097,12 +1098,126 @@
     return false;
   }
 
+  /* ---------- Claude 전달함 ----------
+     Claude가 저장소의 data/inbox/ 에 암호화해서 올려 둔 파일을, 로그인한 주인이 '받기'를 누르면
+     이 카테고리의 지정한 폴더로 옮겨 담습니다. 전달함의 파일은 이 사이트의 공개 열쇠로 잠겨 있어서
+     비밀번호로 로그인한 브라우저에서만 풀 수 있습니다. 공개 열쇠와 (비밀번호 열쇠로 잠근) 개인 열쇠는
+     data/inbox-key.json 에 둡니다. */
+  var INBOX_DIR = "data/inbox", INBOX_KEY = "data/inbox-key.json";
+  var RSA = { name: "RSA-OAEP", hash: "SHA-256" };
+  function refQuery() { return "?ref=" + encodeURIComponent(GH.branch); }
+  async function inboxPrivateKey() {
+    var found = await ghReadText(INBOX_KEY);
+    if (found) {
+      return crypto.subtle.importKey("jwk", await openJson(JSON.parse(found.text).priv), RSA, false, ["decrypt"]);
+    }
+    var pair = await crypto.subtle.generateKey(
+      { name: "RSA-OAEP", modulusLength: 3072, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["encrypt", "decrypt"]);
+    var pub = await crypto.subtle.exportKey("jwk", pair.publicKey);
+    var priv = await crypto.subtle.exportKey("jwk", pair.privateKey);
+    await ghWrite(INBOX_KEY, toB64(utf8(JSON.stringify({ pub: pub, priv: await sealJson(priv) }))), null);
+    return pair.privateKey;
+  }
+  // 전달함에서 이 카테고리 앞으로 온 파일을 찾아 둡니다. 있으면 보기 화면 위에 '받기' 줄이 나타납니다.
+  async function checkInbox() {
+    if (!GHS.ready() || !A.key || !A.gh || !(window.crypto && crypto.subtle)) return;
+    try {
+      var priv = await inboxPrivateKey();
+      var res = await ghFetch(ghUrl(INBOX_DIR) + refQuery());
+      var list = res ? await res.json() : [];
+      if (!Array.isArray(list)) return;
+      var mine = [];
+      for (var i = 0; i < list.length; i++) {
+        if (!/\.json$/.test(list[i].name)) continue;
+        try {
+          var f = await ghReadText(INBOX_DIR + "/" + list[i].name);
+          var rec = JSON.parse(f.text);
+          var raw = new Uint8Array(await crypto.subtle.decrypt({ name: "RSA-OAEP" }, priv, fromB64(rec.wk)));
+          var key = await importKey(raw);
+          var meta = await openJson(rec.meta, key);
+          if (meta.space === SPACE) mine.push({ id: list[i].name.replace(/\.json$/, ""), key: key, meta: meta });
+        } catch (e) {}
+      }
+      S.inbox = mine;
+      if (mine.length && !S.draft && !S.busy) showView();
+    } catch (e) {}
+  }
+  function inboxBar() {
+    var take = btn("받기", "btn", receiveInbox), toss = btn("버리기", "btn ghost", discardInbox);
+    take.disabled = toss.disabled = S.busy;
+    root.appendChild(toolbar("Claude가 보낸 파일 " + S.inbox.length + "개", [take, toss]));
+    var names = S.inbox.map(function (b) {
+      return String(b.meta.name || "파일") + (b.meta.folder ? " → " + b.meta.folder : "");
+    }).join(", ");
+    root.appendChild(el("p", "notice inbox-list", names));
+  }
+  // 받은 파일을 어느 폴더의 어느 글에 붙일지 정합니다. 같은 폴더·같은 제목으로 온 파일은 글 하나로 묶습니다.
+  function placeInbox(data, meta, file, made) {
+    var name = String(meta.folder || ""), fi = -1;
+    data.folders.forEach(function (f, i) { if (fi < 0 && f.name === name) fi = i; });
+    if (fi < 0) {
+      if (name) { data.folders.push({ name: name, items: [] }); fi = data.folders.length - 1; }
+      else { if (!data.folders.length) data.folders.push({ name: FIRST_FOLDER, items: [] }); fi = 0; }
+    }
+    var items = data.folders[fi].items, title = String(meta.title || ""), tag = fi + "|" + title;
+    var target = made[tag];
+    if (!target && meta.into === "first" && items.length) target = items[0];
+    if (!target || target.files.length >= MAX_FILES) {
+      target = { title: title, url: "", body: "", files: [] };
+      items.unshift(target);
+    }
+    made[tag] = target;
+    target.files.push(file);
+  }
+  async function removeInbox(ids) {
+    for (var i = 0; i < ids.length; i++) {
+      try { await ghDelete(INBOX_DIR + "/" + ids[i] + ".bin"); } catch (e) {}
+      try { await ghDelete(INBOX_DIR + "/" + ids[i] + ".json"); } catch (e) {}
+    }
+  }
+  async function receiveInbox() {
+    if (S.busy || !S.inbox || !S.inbox.length) return;
+    S.busy = true; S.noteKind = ""; S.note = "Claude가 보낸 파일을 받는 중입니다. 창을 닫지 마세요."; showView();
+    var done = [], taken = [];
+    try {
+      var data = clone(S.data), made = {};
+      for (var i = 0; i < S.inbox.length; i++) {
+        var box = S.inbox[i], m = box.meta;
+        var res = await ghFetch(ghUrl(INBOX_DIR + "/" + box.id + ".bin") + refQuery(), { raw: true });
+        if (!res) throw new Error("fail");
+        var bytes = await decryptBytes(m.fiv, new Uint8Array(await res.arrayBuffer()), box.key);
+        if (bytes.length > MAX_FILE) throw new Error("big");
+        var file = await B.upload({ name: String(m.name || "파일"), size: bytes.length, type: String(m.type || "") }, bytes);
+        done.push(file.id);
+        placeInbox(data, m, file, made);
+        taken.push(box.id);
+      }
+      await B.save(data);
+      S.data = data; S.inbox = [];
+      await removeInbox(taken);
+      S.note = "Claude가 보낸 파일 " + taken.length + "개를 받았습니다."; S.noteKind = "ok";
+    } catch (e) {
+      if (done.length && B.canEdit()) B.drop(done);
+      S.note = uploadError(e); S.noteKind = "error";
+    }
+    S.busy = false; showView();
+  }
+  async function discardInbox() {
+    if (S.busy || !S.inbox || !S.inbox.length) return;
+    S.busy = true; S.noteKind = ""; S.note = "전달함을 비우는 중입니다."; showView();
+    var ids = S.inbox.map(function (b) { return b.id; });
+    S.inbox = [];
+    await removeInbox(ids);
+    S.busy = false; S.note = "받지 않고 버렸습니다."; S.noteKind = "ok"; showView();
+  }
+
   async function enter() {
     message("불러오는 중입니다", "잠시만 기다려 주세요.");
     try {
       S.data = await B.load();
       showView();
       paintLock();
+      checkInbox();
     } catch (e) {
       if (e && e.message === "auth" && LOCKED) { B.lock(); start(); return; }
       message("내용을 불러오지 못했어요", "인터넷 연결을 확인하고 새로고침해 주세요.");
