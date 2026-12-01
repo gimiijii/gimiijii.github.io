@@ -399,8 +399,7 @@ footer.foot { max-width: 1120px; margin: 0 auto; padding: 0 20px 40px; color: va
 }
 
 /* sunny touches: a marker stroke under the site name and page titles, lemon on hover */
-.brand, .head h1 { background-image: linear-gradient(transparent 62%, var(--sun) 62%, var(--sun) 92%, transparent 92%); background-repeat: no-repeat; }
-.brand { padding: 0 2px; }
+.head h1 { background-image: linear-gradient(transparent 62%, var(--sun) 62%, var(--sun) 92%, transparent 92%); background-repeat: no-repeat; }
 .head h1 { align-self: flex-start; padding: 0 4px; margin-left: -4px; }
 .top { border-bottom: 2px solid var(--sun); }
 .btn:not(.ghost):not(.danger-fill):not(:disabled):hover { filter: brightness(0.96); }
@@ -409,6 +408,22 @@ footer.foot { max-width: 1120px; margin: 0 auto; padding: 0 20px 40px; color: va
 .folder { transition: border-color .15s; }
 .folder:hover { border-color: var(--accent-line); }
 @media (prefers-color-scheme: dark) {
-  .brand, .head h1 { background-image: linear-gradient(transparent 82%, var(--sun) 82%, var(--sun) 94%, transparent 94%); }
+  .head h1 { background-image: linear-gradient(transparent 82%, var(--sun) 82%, var(--sun) 94%, transparent 94%); }
 }
 @media (prefers-reduced-motion: reduce) { .cats a { transition: none; } .cats a:hover { transform: none; } }
+
+/* warm yellow hearts: around the site name and before every category name */
+:root { --heart: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23f6c544' d='M12 21s-7.5-4.6-9.6-9.2C.9 8.4 2.7 4.5 6.4 4.5c2.2 0 3.9 1.2 5.6 3.3 1.700-2.100 3.400-3.300 5.600-3.300 3.700 0 5.500 3.900 4 7.300C19.500 16.400 12 21 12 21z'/%3E%3C/svg%3E"); }
+.brand { display: inline-flex; align-items: center; gap: 6px; }
+.brand::before, .brand::after, .menu a::before, .cats strong::before {
+  content: ""; display: inline-block; flex: none;
+  background: var(--heart) center / contain no-repeat;
+}
+.brand::before, .brand::after { width: 15px; height: 15px; }
+.menu { gap: 2px; }
+.top-inner { gap: 14px; }
+.menu a { padding: 8px 6px; font-size: 0.92rem; display: inline-flex; align-items: center; gap: 4px; }
+.menu a::before { width: 10px; height: 10px; }
+@media (max-width: 1300px) { .menu a { font-size: 0.87rem; padding: 8px 5px; gap: 3px; } }
+.cats strong { display: flex; align-items: center; gap: 6px; }
+.cats strong::before { width: 14px; height: 14px; }
