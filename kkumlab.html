@@ -1,203 +1,405 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ko">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>1일형 진로체험 「서원꿈랩」 일정 안내</title>
-<meta property="og:title" content="1일형 진로체험 「서원꿈랩」 일정 안내">
-<meta property="og:description" content="2026. 12. 3.(목) 08:30 ~ 16:30 · 국립중앙과학관, KAIST">
-<meta property="og:type" content="website">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<title>서원꿈랩 1일형 이공계 진로체험 일정</title>
+<meta name="description" content="2026. 12. 3.(목) 국립중앙과학관 · KAIST 과학 진로체험 일정 안내">
+<meta property="og:title" content="서원꿈랩 1일형 이공계 진로체험 일정">
+<meta property="og:description" content="2026. 12. 3.(목) 08:30 ~ 16:30 · 국립중앙과학관 · KAIST">
 <style>
-:root {
-  --bg: #fffdf2;
-  --surface: #ffffff;
-  --ink: #26210f;
-  --muted: #6c6550;
-  --line: #f0e7c4;
-  --accent: #8f6400;
-  --accent-line: #f2c200;
-  --accent-soft: #fff4b8;
-  --sun: #ffd83a;
-  --on-sun: #2b240c;
-  --font: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
-}
-@media (prefers-color-scheme: dark) {
   :root {
-    color-scheme: dark;
-    --bg: #15130b;
-    --surface: #1f1c11;
-    --ink: #f4efdc;
-    --muted: #b1a98d;
-    --line: #38321d;
-    --accent: #ffd84d;
-    --accent-line: #c9a200;
-    --accent-soft: #3a3110;
+    --bg: #fffdf2; --card: #ffffff; --line: #f0e7c4; --sun: #f2c200;
+    --soft: #fff4b8; --pale: #fff9d9; --ink: #26210f; --sub: #6c6550;
   }
-}
-* { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
-body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--ink);
-  font-family: var(--font);
-  font-size: 16px;
-  line-height: 1.65;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-}
-main { max-width: 620px; margin: 0 auto; padding: 28px 18px 56px; }
-
-.hero { padding: 6px 2px 22px; }
-.school { margin: 0 0 10px; color: var(--accent); font-size: 14px; font-weight: 700; letter-spacing: .02em; }
-h1 { margin: 0; font-size: 27px; line-height: 1.3; letter-spacing: -.01em; text-wrap: balance; }
-h1 span { display: block; font-size: 16px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
-.sub { margin: 10px 0 0; color: var(--muted); font-size: 15px; }
-
-.facts { margin: 0 0 30px; padding: 4px 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
-.facts div { display: grid; grid-template-columns: 48px 1fr; gap: 10px; padding: 13px 0; }
-.facts div + div { border-top: 1px solid var(--line); }
-.facts dt { color: var(--muted); font-size: 14px; padding-top: 1px; }
-.facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
-.facts dd small { display: block; font-weight: 400; font-size: 14px; color: var(--muted); }
-
-h2 { margin: 0 0 14px; font-size: 19px; letter-spacing: -.01em; }
-h2::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 9px; border-radius: 50%; background: var(--sun); vertical-align: 2px; }
-section + section { margin-top: 34px; }
-
-.timeline { list-style: none; margin: 0; padding: 0; }
-.timeline li {
-  position: relative;
-  display: grid; grid-template-columns: 62px 1fr; gap: 16px;
-  padding: 0 0 20px;
-}
-.timeline li::before {
-  content: ""; position: absolute; left: 73px; top: 9px; bottom: -9px; width: 2px; background: var(--line);
-}
-.timeline li:last-child { padding-bottom: 0; }
-.timeline li:last-child::before { display: none; }
-.time { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; font-size: 15px; line-height: 1.35; padding-top: 2px; }
-.time small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; }
-.what { position: relative; padding-left: 16px; min-width: 0; }
-.what::before {
-  content: ""; position: absolute; left: -10px; top: 6px; width: 12px; height: 12px;
-  border-radius: 50%; background: var(--surface); border: 3px solid var(--accent-line);
-}
-.what strong { display: block; font-size: 16px; line-height: 1.45; }
-.what p { margin: 3px 0 0; color: var(--muted); font-size: 14.5px; line-height: 1.55; }
-.what .where { margin-top: 5px; font-size: 13.5px; color: var(--accent); font-weight: 600; }
-
-.changed .what {
-  margin-left: -4px; padding: 11px 14px 12px 20px;
-  background: var(--accent-soft); border-radius: 12px;
-}
-.changed .what::before { left: -6px; top: 17px; background: var(--sun); }
-.badge {
-  display: inline-block; margin: 0 0 4px; padding: 1px 9px;
-  background: var(--sun); color: var(--on-sun); border-radius: 999px;
-  font-size: 12px; font-weight: 700;
-}
-.changed .what p { color: var(--ink); opacity: .8; }
-
-.goals { margin: 0; padding: 0 0 0 20px; }
-.goals li { margin: 0 0 8px; }
-.goals li::marker { color: var(--accent-line); }
-
-footer { margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13.5px; }
-
-@media (max-width: 380px) {
-  h1 { font-size: 24px; }
-  .timeline li { grid-template-columns: 54px 1fr; gap: 14px; }
-  .timeline li::before { left: 63px; }
-  .time { font-size: 14px; }
-}
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+    line-height: 1.6; word-break: keep-all;
+  }
+  main { max-width: 680px; margin: 0 auto; padding: 28px 18px 48px; }
+  .site { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; color: var(--sub); }
+  .heart { width: 15px; height: 15px; flex: none; }
+  h1 { margin: 14px 0 6px; font-size: 27px; line-height: 1.3; letter-spacing: -0.02em; }
+  .lead { margin: 0 0 20px; color: var(--sub); font-size: 16px; }
+  .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 26px; padding: 0; }
+  .facts div { background: var(--pale); border: 1.5px solid var(--sun); border-radius: 16px; padding: 14px 16px; }
+  .facts dt { font-size: 13px; font-weight: 700; color: var(--sub); }
+  .facts dd { margin: 2px 0 0; font-size: 17px; font-weight: 800; letter-spacing: -0.01em; }
+  .facts dd small { display: block; font-size: 14px; font-weight: 600; color: var(--sub); }
+  .maps { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .maps a {
+    display: inline-flex; align-items: center; gap: 4px; background: #fff; border: 1.5px solid var(--sun);
+    border-radius: 999px; padding: 4px 11px 4px 8px; font-size: 14px; font-weight: 700; color: var(--ink); text-decoration: none;
+  }
+  .maps a:hover, .maps a:focus-visible { background: #ffd83a; outline: none; }
+  .maps svg { width: 15px; height: 15px; color: #d99a00; flex: none; }
+  h2 { display: flex; align-items: center; gap: 7px; margin: 30px 0 12px; font-size: 19px; letter-spacing: -0.01em; }
+  ol.plan { list-style: none; margin: 0; padding: 0; }
+  ol.plan > li {
+    background: var(--card); border: 1.5px solid var(--line); border-radius: 16px;
+    margin-bottom: 10px; overflow: hidden;
+  }
+  ol.plan > li.move { background: transparent; border-style: dashed; }
+  ol.plan > li.changed { border-color: var(--sun); background: var(--pale); }
+  summary {
+    display: grid; grid-template-columns: 104px 1fr 34px; gap: 14px; align-items: start;
+    padding: 15px 12px 15px 16px; cursor: pointer; list-style: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .row { display: grid; grid-template-columns: 104px 1fr; gap: 14px; align-items: start; padding: 11px 16px; }
+  summary::-webkit-details-marker { display: none; }
+  li.move summary { padding-top: 11px; padding-bottom: 11px; }
+  summary:focus-visible { outline: 3px solid var(--sun); outline-offset: -3px; border-radius: 14px; }
+  .arrow {
+    width: 34px; height: 34px; padding: 6px; border-radius: 50%; background: var(--soft);
+    color: var(--ink); align-self: center; transition: transform .2s ease;
+  }
+  details[open] .arrow { transform: rotate(180deg); background: #ffd83a; }
+  .more { margin: 0 16px 16px; padding-top: 13px; border-top: 1.5px dashed var(--line); font-size: 15.5px; }
+  li.changed .more { border-top-color: var(--sun); }
+  .more p { margin: 0 0 6px; }
+  .more ul { margin: 0; padding-left: 18px; }
+  .more .empty { color: var(--sub); }
+  .time { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; padding-top: 1px; }
+  .what b { display: block; font-size: 17px; letter-spacing: -0.01em; }
+  .what span { display: block; font-size: 14.5px; color: var(--sub); margin-top: 2px; }
+  .place { display: inline-block; margin-top: 7px; background: var(--soft); border-radius: 999px; padding: 2px 11px; font-size: 13px; font-weight: 700; }
+  .tag { display: inline-block; margin-left: 6px; background: #ffd83a; border-radius: 999px; padding: 1px 9px; font-size: 12.5px; font-weight: 800; vertical-align: 2px; }
+  .what .place, .what .tag { display: inline-block; }
+  .what .tag { margin-top: 0; }
+  .stop + .stop { margin-top: 18px; padding-top: 16px; border-top: 1.5px dashed var(--line); }
+  .more .stop-title { margin: 0; font-size: 16px; font-weight: 800; }
+  .badge { display: inline-block; margin-right: 7px; background: #ffd83a; border-radius: 999px; padding: 1px 10px; font-size: 13px; font-weight: 800; vertical-align: 1px; font-variant-numeric: tabular-nums; }
+  .more .stop-desc { margin: 3px 0 9px; color: var(--sub); font-size: 14.5px; }
+  .map { display: block; width: 100%; height: 230px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--pale); }
+  .open-map { display: inline-block; margin-top: 8px; background: #fff; border: 1.5px solid var(--sun); border-radius: 999px; padding: 5px 14px; font-size: 14px; font-weight: 700; color: var(--ink); text-decoration: none; }
+  .open-map:hover, .open-map:focus-visible { background: #ffd83a; outline: none; }
+  .halls { margin: 0; }
+  .hallmap { display: block; width: 100%; height: auto; max-width: 420px; margin: 0 auto; font-family: inherit; }
+  .halls figcaption, .more .src { margin: 6px 0 0; font-size: 12.5px; color: var(--sub); }
+  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  .compare .col { border-radius: 14px; padding: 12px 14px; border: 1.5px solid; }
+  .compare .free { background: #f1faf5; border-color: #9fd8c0; }
+  .compare .paid { background: #fff3ec; border-color: #f4b79e; }
+  .more .col-title { margin: 0 0 6px; font-size: 15px; font-weight: 800; display: flex; align-items: center; gap: 7px; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: #2f9e77; flex: none; }
+  .dia { width: 10px; height: 10px; background: #e8663d; transform: rotate(45deg); border-radius: 2px; flex: none; margin: 0 1px; }
+  .compare ul { list-style: none; margin: 0; padding: 0; font-size: 14.5px; }
+  .compare li { margin: 2px 0; }
+  .compare em { font-style: normal; font-size: 11.5px; font-weight: 800; background: #ffd83a; border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+  .more .fee { margin: 8px 0 0; font-size: 13px; font-weight: 700; color: #9a3412; }
+  .ticket { margin-top: 14px; padding-top: 14px; border-top: 1.5px dashed var(--line); }
+  .badge.dark { background: #26210f; color: #ffd83a; }
+  .open-map.main { background: #ffd83a; margin-top: 2px; }
+  .more ul.pins { list-style: none; margin: 12px 0 0; padding: 0; font-size: 15px; }
+  .pins li { margin: 6px 0; }
+  .pins a { margin-left: 6px; font-size: 13.5px; font-weight: 700; color: #8a5a00; }
+  .kmap { width: 100%; height: 250px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--pale); overflow: hidden; margin-bottom: 8px; }
+  .kmap.tall { height: 300px; }
+  .kmap.failed { height: auto; padding: 14px 16px; font-size: 14px; color: var(--sub); }
+  .kpin { transform: translateY(-46px); background: #fff; border: 1.5px solid var(--sun); border-radius: 999px; padding: 2px 10px; font-size: 12.5px; font-weight: 800; color: var(--ink); white-space: nowrap; box-shadow: 0 1px 3px rgba(38,33,15,.18); }
+  .more .route { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 6px; margin: 8px 0 8px; font-size: 13.5px; font-weight: 800; }
+  .route span { background: #ffe4f1; border: 1.5px solid #f9a8d4; border-radius: 999px; padding: 2px 10px; white-space: nowrap; }
+  .route i { font-style: normal; color: #ec4899; }
+  .what .picks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+  .what .picks .place { margin-top: 0; }
+  button.pick { font: inherit; font-size: 13px; font-weight: 700; color: var(--ink); border: 1.5px solid transparent; cursor: pointer; }
+  button.pick:hover, button.pick:focus-visible { border-color: var(--sun); outline: none; }
+  button.pick[aria-pressed="true"] { background: #ffd83a; border-color: var(--sun); }
+  .stop[hidden] { display: none; }
+  .stop[hidden] + .stop, .stop.solo { margin-top: 0; padding-top: 0; border-top: 0; }
+  .note { background: var(--card); border: 1.5px dashed var(--sun); border-radius: 16px; padding: 16px 18px 16px 20px; }
+  .note ul { margin: 0; padding-left: 18px; }
+  .note li { margin: 3px 0; font-size: 15.5px; }
+  footer { margin-top: 30px; font-size: 13.5px; color: var(--sub); text-align: center; }
+  @media (prefers-reduced-motion: reduce) { .arrow { transition: none; } }
+  @media (max-width: 420px) {
+    h1 { font-size: 24px; }
+    .facts { grid-template-columns: 1fr; }
+    summary { grid-template-columns: 1fr 34px; gap: 4px 10px; }
+    .row { grid-template-columns: 1fr; gap: 4px; }
+    summary .time { grid-column: 1; }
+    summary .what { grid-column: 1; }
+    summary .arrow { grid-column: 2; grid-row: 1 / span 2; }
+  }
 </style>
 </head>
 <body>
 <main>
-  <header class="hero">
-    <p class="school">서원중학교</p>
-    <h1><span>2026학년도 1일형 진로체험</span>「서원꿈랩」 일정 안내</h1>
-    <p class="sub">국립중앙과학관 및 KAIST 연계 과학 진로체험</p>
-  </header>
+  <div class="site">
+    <svg class="heart" viewBox="0 0 24 24" aria-hidden="true"><path fill="#f6c544" d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 2.7 4.5 6.4 4.5c2.2 0 3.9 1.2 5.6 3.3 1.7-2.1 3.4-3.3 5.6-3.3 3.7 0 5.5 3.9 4 7.3C19.5 16.4 12 21 12 21z"/></svg>
+    서원중학교 · 이공계 진로체험
+  </div>
+  <h1>서원꿈랩 1일형 이공계 진로체험 일정</h1>
+  <p class="lead">국립중앙과학관과 KAIST에서 과학을 직접 보고, 연구자를 만나는 하루</p>
 
   <dl class="facts">
-    <div><dt>일시</dt><dd>2026. 12. 3.(목) 08:30 ~ 16:30</dd></div>
-    <div><dt>장소</dt><dd>대전 국립중앙과학관, KAIST(한국과학기술원)</dd></div>
-    <div><dt>이동</dt><dd>전세버스 <small>인솔교사 2명이 함께합니다</small></dd></div>
+    <div><dt>날짜</dt><dd>2026. 12. 3.(목)<small>08:30 ~ 16:30</small></dd></div>
+    <div><dt>장소</dt><dd>대전
+      <span class="maps">
+        <a href="https://map.kakao.com/link/search/%EA%B5%AD%EB%A6%BD%EC%A4%91%EC%95%99%EA%B3%BC%ED%95%99%EA%B4%80" target="_blank" rel="noopener" aria-label="국립중앙과학관 지도 열기"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.6A2.6 2.6 0 1 1 12 6.400a2.600 2.600 0 0 1 0 5.200z"/></svg>국립중앙과학관</a>
+        <a href="https://map.kakao.com/link/search/%ED%95%9C%EA%B5%AD%EA%B3%BC%ED%95%99%EA%B8%B0%EC%88%A0%EC%9B%90" target="_blank" rel="noopener" aria-label="KAIST 지도 열기"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.6A2.6 2.6 0 1 1 12 6.400a2.600 2.600 0 0 1 0 5.200z"/></svg>KAIST</a>
+      </span></dd></div>
   </dl>
 
-  <section aria-labelledby="schedule">
-    <h2 id="schedule">하루 일정</h2>
-    <ol class="timeline">
-      <li>
-        <div class="time">08:30<small>~ 09:40</small></div>
-        <div class="what">
-          <strong>학교 출발, 국립중앙과학관으로 이동</strong>
-          <p>출발 전에 인원 점검과 안전교육을 합니다.</p>
-          <p class="where">전세버스</p>
+  <h2>
+    <svg class="heart" viewBox="0 0 24 24" aria-hidden="true"><path fill="#f6c544" d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 2.7 4.5 6.4 4.5c2.2 0 3.9 1.2 5.6 3.3 1.7-2.1 3.4-3.3 5.6-3.3 3.7 0 5.5 3.9 4 7.3C19.5 16.4 12 21 12 21z"/></svg>
+    시간별 일정
+  </h2>
+  <ol class="plan">
+    <li class="move">
+      <details>
+        <summary>
+          <div class="time">08:30 ~ 09:40</div>
+          <div class="what"><b>학교 출발 → 국립중앙과학관</b><span>출발 전 인원 점검과 안전교육 · 전세버스 이동</span><span class="picks"><button type="button" class="place pick" data-pick="on" aria-pressed="false">탑승 위치</button><button type="button" class="place pick" data-pick="off" aria-pressed="false">하차 위치</button></span></div>
+          <svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </summary>
+        <div class="more">
+          <div class="stop" data-stop="on">
+            <p class="stop-title"><span class="badge">탑승 위치</span>서원중 후문 근처 CU 앞</p>
+            <p class="stop-desc">08:30 · 후문 쪽 CU 편의점 앞에서 버스를 타요.</p>
+            <div class="kmap" role="img" aria-label="서원중 후문 근처 CU 앞 카카오맵" data-pins="[{&quot;n&quot;: &quot;탑승 위치 · 서원중 후문 CU 앞&quot;, &quot;lat&quot;: 36.631783, &quot;lng&quot;: 127.4319646}]"></div>
+            <a class="open-map" href="https://map.kakao.com/link/map/%ED%83%91%EC%8A%B9%20%EC%9C%84%EC%B9%98%20%C2%B7%20%EC%84%9C%EC%9B%90%EC%A4%91%20%ED%9B%84%EB%AC%B8%20CU%20%EC%95%9E,36.631783,127.4319646" target="_blank" rel="noopener">카카오맵에서 열기</a>
+          </div>
+          <div class="stop" data-stop="off">
+            <p class="stop-title"><span class="badge">하차 위치</span>국립중앙과학관 주차장</p>
+            <p class="stop-desc">09:40 · 주차장에서 생물탐구관과 가장 가까운 쪽에 내려요.</p>
+            <div class="kmap" role="img" aria-label="국립중앙과학관 주차장 카카오맵" data-pins="[{&quot;n&quot;: &quot;하차 위치 · 과학관 주차장 (생물탐구관 쪽)&quot;, &quot;lat&quot;: 36.37722, &quot;lng&quot;: 127.37767}]"></div>
+            <a class="open-map" href="https://map.kakao.com/link/map/%ED%95%98%EC%B0%A8%20%EC%9C%84%EC%B9%98%20%C2%B7%20%EA%B3%BC%ED%95%99%EA%B4%80%20%EC%A3%BC%EC%B0%A8%EC%9E%A5%20%28%EC%83%9D%EB%AC%BC%ED%83%90%EA%B5%AC%EA%B4%80%20%EC%AA%BD%29,36.37722,127.37767" target="_blank" rel="noopener">카카오맵에서 열기</a>
+          </div>
         </div>
-      </li>
-      <li>
-        <div class="time">09:40<small>~ 12:00</small></div>
-        <div class="what">
-          <strong>전시관 관람, 창의나래관 관람·체험</strong>
-          <p class="where">국립중앙과학관</p>
+      </details>
+    </li>
+    <li>
+      <details>
+        <summary>
+          <div class="time">09:40 ~ 12:00</div>
+          <div class="what"><b>전시관 관람 · 창의나래관 체험</b><span>① 무료 전시관 관람 ② 창의나래관 관람·체험</span><span class="place">국립중앙과학관</span></div>
+          <svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </summary>
+        <div class="more">
+          <p class="stop-title">과학관 전시관, 무료와 유료 한눈에 보기</p>
+          <p class="route"><span>① 미래기술관</span><i>→</i><span>② 자연사관 · 인류관</span><i>→</i><span>③ 창의나래관</span></p>
+          <p class="stop-desc">분홍 점선 화살표를 따라 관람해요. 초록 동그라미는 무료, 주황 마름모는 유료 전시관이에요. 검은 <b>표</b> 표시는 유료표 사는 곳, 파란 <b>P</b>는 주차장, 보라색 핀은 입구예요.</p>
+          <figure class="halls">
+            <svg class="hallmap" viewBox="0 0 349 289" role="img" aria-labelledby="hm-t hm-d">
+            <title id="hm-t">국립중앙과학관 전시관 약도와 관람 순서</title>
+            <desc id="hm-d">관람 순서는 1 미래기술관, 2 자연사관과 인류관, 3 창의나래관이에요. 분홍 점선 화살표로 이어져 있어요. 무료 전시관은 초록 동그라미, 유료 전시관은 주황 마름모예요. 무료: 과학기술관, 자연사관, 인류관, 미래기술관, 생물탐구관, 어린이과학관, 천체관측소. 유료: 창의나래관, 천체관, 꿈아띠체험관. 유료표는 창의나래관에서 사요. 주차장과 입구는 동쪽(오른쪽)에 있어요.</desc>
+            <defs><marker id="hm-arrow" viewBox="0 0 12 12" refX="6" refY="6" markerWidth="4.200" markerHeight="4.200" orient="auto-start-reverse"><path d="M2.500 2.500L10 6 2.500 9.500z" fill="#ec4899" stroke="#ec4899" stroke-width="2.200" stroke-linejoin="round"/></marker></defs>
+            <rect x="1" y="1" width="347" height="287" rx="14" fill="#fffdf2" stroke="#f0e7c4" stroke-width="1.5"/>
+            <g fill="#8a836c" font-size="10" font-weight="700"><text x="18" y="18" text-anchor="middle">북</text><path d="M18 22v12m-3.500-8l3.500-4 3.500 4" fill="none" stroke="#8a836c" stroke-width="1.500" stroke-linecap="round" stroke-linejoin="round"/></g>
+            <path d="M98.0 94.2Q87.9 134.9 122.6 158.4" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round"/>
+            <path d="M98.0 94.2Q87.9 134.9 122.6 158.4" fill="none" stroke="#ec4899" stroke-width="3.200" stroke-linecap="round" stroke-dasharray="0.100 7.500" marker-end="url(#hm-arrow)"/>
+            <path d="M143.1 179.1Q169.6 166.4 188.4 188.9" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round"/>
+            <path d="M143.1 179.1Q169.6 166.4 188.4 188.9" fill="none" stroke="#ec4899" stroke-width="3.200" stroke-linecap="round" stroke-dasharray="0.100 7.500" marker-end="url(#hm-arrow)"/>
+            <circle cx="93.0" cy="81.1" r="10" fill="#2f9e77" stroke="#fff" stroke-width="2"/>
+            <text x="93.0" y="85.39999999999999" text-anchor="middle" font-size="12" font-weight="800" fill="#fff">1</text>
+            <text x="93.0" y="67.1" text-anchor="middle" font-size="13" font-weight="800" fill="#26210f" stroke-width="3.5" paint-order="stroke" stroke="#fffdf2" stroke-linejoin="round">미래기술관</text>
+            <circle cx="33.7" cy="89.6" r="4.500" fill="#2f9e77" stroke="#fff" stroke-width="1"/>
+            <text x="33.7" y="104.6" text-anchor="middle" font-size="9.5" font-weight="700" fill="#6c6550" stroke-width="3" paint-order="stroke" stroke="#fffdf2" stroke-linejoin="round">천체관측소</text>
+            <rect x="136.29999999999998" y="89.0" width="7.600" height="7.600" rx="1.200" transform="rotate(45 140.1 92.8)" fill="#e8663d" stroke="#fff" stroke-width="1"/>
+            <text x="148.1" y="96.3" text-anchor="start" font-size="9.5" font-weight="700" fill="#6c6550" stroke-width="3" paint-order="stroke" stroke="#fffdf2" stroke-linejoin="round">천체관</text>
+            <circle cx="135.3" cy="126.6" r="4.500" fill="#2f9e77" stroke="#fff" stroke-width="1"/>
+            <text x="135.3" y="117.6" text-anchor="middle" font-size="9.5" font-weight="700" fill="#6c6550" stroke-width="3" paint-order="stroke" stroke="#fffdf2" stroke-linejoin="round">과학기술관</text>
+            <rect x="146.7" y="122.8" width="7.600" height="7.600" rx="1.200" transform="rotate(45 150.5 126.6)" fill="#e8663d" stroke="#fff" stroke-width="1"/>
+            <text x="158.5" y="130.1" text-anchor="start" font-size="9.5" font-weight="700" fill="#6c6550" stroke-width="3" paint-order="stroke" stroke="#fffdf2" stroke-linejoin="round">꿈아띠체험관</text>
+            <text x="158.5" y="140.1" text-anchor="start" font-size="8.500" font-weight="600" fill="#8a836c">과학기술관 안</text>
+            <circle cx="129.5" cy="176.1" r="10" fill="#2f9e77" stroke="#fff" stroke-width="2"/>
+            <text x="129.5" y="180.4" text-anchor="middle" font-size="12" font-weight="800" fill="#fff">2</text>
+            <text x="125.5" y="200.1" text-anchor="middle" font-size="13" font-weight="800" fill="#26210f" stroke-width="3.5" paint-order="stroke" stroke="#fffdf2" stroke-linejoin="round">자연사관 · 인류관</text>
+            <circle cx="211.9" cy="194.0" r="17" fill="#ffd83a" opacity=".55"/>
+            <rect x="203.4" y="185.5" width="17" height="17" rx="3" transform="rotate(45 211.9 194.0)" fill="#e8663d" stroke="#fff" stroke-width="2"/>
+            <text x="211.9" y="198.3" text-anchor="middle" font-size="12" font-weight="800" fill="#fff">3</text>
+            <text x="213.9" y="177.0" text-anchor="middle" font-size="13" font-weight="800" fill="#26210f" stroke-width="3.5" paint-order="stroke" stroke="#fffdf2" stroke-linejoin="round">창의나래관</text>
+            <g><circle cx="236.9" cy="194.0" r="8.500" fill="#26210f" stroke="#fff" stroke-width="1.500"/><text x="236.9" y="197.8" text-anchor="middle" font-size="10" font-weight="800" fill="#ffd83a">표</text></g>
+            <text x="217.9" y="222.0" text-anchor="middle" font-size="10.500" font-weight="800" fill="#b45309" stroke-width="3" paint-order="stroke" stroke="#fffdf2" stroke-linejoin="round">유료표 사는 곳</text>
+            <circle cx="186.1" cy="247.0" r="4.500" fill="#2f9e77" stroke="#fff" stroke-width="1"/>
+            <text x="186.1" y="262.0" text-anchor="middle" font-size="9.5" font-weight="700" fill="#6c6550" stroke-width="3" paint-order="stroke" stroke="#fffdf2" stroke-linejoin="round">어린이과학관</text>
+            <circle cx="234.2" cy="52.4" r="4.500" fill="#2f9e77" stroke="#fff" stroke-width="1"/>
+            <text x="226.2" y="55.9" text-anchor="end" font-size="9.5" font-weight="700" fill="#6c6550" stroke-width="3" paint-order="stroke" stroke="#fffdf2" stroke-linejoin="round">생물탐구관</text>
+            <rect x="264.2" y="74.6" width="14" height="14" rx="3.500" fill="#2563a8" stroke="#fff" stroke-width="1.200"/><text x="271.2" y="85.19999999999999" text-anchor="middle" font-size="10" font-weight="800" fill="#fff">P</text>
+            <text x="271.2" y="99.6" text-anchor="middle" font-size="9.5" font-weight="700" fill="#6c6550" stroke-width="3" paint-order="stroke" stroke="#fffdf2" stroke-linejoin="round">주차장</text>
+            <path d="M309.6 59.5c-4-4.800-6-7.500-6-10.200a6 6 0 0 1 12 0c0 2.700-2 5.400-6 10.200z" fill="#7c3aed" stroke="#fff" stroke-width="1.200"/><circle cx="309.6" cy="49.3" r="2.100" fill="#fff"/>
+            <text x="309.6" y="39.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#6c6550" stroke-width="3" paint-order="stroke" stroke="#fffdf2" stroke-linejoin="round">입구</text>
+            </svg>
+            <figcaption>전시관 위치를 단순하게 나타낸 약도예요. 실제 거리·길과는 조금 다를 수 있어요.</figcaption>
+          </figure>
+          <div class="compare">
+            <div class="col free">
+              <p class="col-title"><span class="dot"></span>무료 전시관</p>
+              <ul><li>과학기술관</li><li>자연사관</li><li>인류관</li><li>미래기술관</li><li>생물탐구관</li><li>어린이과학관</li><li>천체관측소</li><li>야외 전시장</li></ul>
+            </div>
+            <div class="col paid">
+              <p class="col-title"><span class="dia"></span>유료 전시관</p>
+              <ul><li><b>창의나래관</b> <em>우리 체험</em></li><li>천체관</li><li>꿈아띠체험관</li></ul>
+              <p class="fee">청소년 1,000원 · 성인 2,000원</p>
+            </div>
+          </div>
+          <div class="ticket">
+            <p class="stop-title"><span class="badge dark">표</span>유료표 사는 곳</p>
+            <p class="stop-desc">창의나래관 표는 창의나래관에서 받아요. 선생님과 함께 이동해요.</p>
+            <a class="open-map" href="https://map.kakao.com/link/map/%EA%B5%AD%EB%A6%BD%EC%A4%91%EC%95%99%EA%B3%BC%ED%95%99%EA%B4%80%20%EC%B0%BD%EC%9D%98%EB%82%98%EB%9E%98%EA%B4%80%20%28%EC%9C%A0%EB%A3%8C%ED%91%9C%20%EC%82%AC%EB%8A%94%20%EA%B3%B3%29,36.3751971,127.3768244" target="_blank" rel="noopener">카카오맵에서 위치 보기</a>
+          </div>
+          <p class="src">요금과 무료·유료 구분은 2026년 11월 기준 안내 자료를 따랐어요.</p>
         </div>
-      </li>
-      <li>
-        <div class="time">12:00<small>~ 12:30</small></div>
-        <div class="what">
-          <strong>KAIST로 이동</strong>
-          <p class="where">전세버스</p>
+      </details>
+    </li>
+    <li class="move">
+      <details>
+        <summary>
+          <div class="time">12:00 ~ 12:30</div>
+          <div class="what"><b>국립중앙과학관 → KAIST</b><span>전세버스 이동</span></div>
+          <svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </summary>
+        <div class="more">
+          <!-- 자세한 내용 3: 아래 한 줄을 지우고 내용을 넣어요 -->
+          <p class="empty">자세한 내용은 곧 채워질 예정이에요.</p>
         </div>
-      </li>
-      <li>
-        <div class="time">12:30<small>~ 13:30</small></div>
-        <div class="what">
-          <strong>점심 식사</strong>
-          <p class="where">KAIST 학생식당</p>
+      </details>
+    </li>
+    <li>
+      <details>
+        <summary>
+          <div class="time">12:30 ~ 14:00</div>
+          <div class="what"><b>점심 식사 · KAIST 굿즈샵</b><span>12:30 ~ 점심 식사 (KAIST 학생식당)</span><span>13:30 ~ KAIST 굿즈샵 방문 · 노트 굿즈 구입</span><span class="place">KAIST</span></div>
+          <svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </summary>
+        <div class="more">
+          <p class="stop-title">두 곳 위치 한 번에 보기</p>
+          <p class="stop-desc">학생식당과 굿즈샵을 지도 하나에 함께 표시했어요.</p>
+          <div class="kmap tall" role="img" aria-label="학생식당과 굿즈샵 카카오맵" data-pins="[{&quot;n&quot;: &quot;12:30 학생식당&quot;, &quot;lat&quot;: 36.3737081, &quot;lng&quot;: 127.3592214}, {&quot;n&quot;: &quot;13:30 굿즈샵&quot;, &quot;lat&quot;: 36.3691781, &quot;lng&quot;: 127.3627964}]"></div>
+          <a class="open-map main" href="https://map.kakao.com/link/by/walk/KAIST%20%ED%95%99%EC%83%9D%EC%8B%9D%EB%8B%B9%20%28%EC%B9%B4%EC%9D%B4%EB%A7%88%EB%A3%A8%29,36.3737081,127.3592214/KAIST%20%EA%B5%BF%EC%A6%88%EC%83%B5%20%28%ED%95%99%EC%88%A0%EB%AC%B8%ED%99%94%EA%B4%80%201%EC%B8%B5%29,36.3691781,127.3627964" target="_blank" rel="noopener">카카오맵 앱에서 걷는 길 보기</a>
+          <ul class="pins">
+            <li><span class="badge">12:30</span>학생식당 <a href="https://map.kakao.com/link/map/KAIST%20%ED%95%99%EC%83%9D%EC%8B%9D%EB%8B%B9%20%28%EC%B9%B4%EC%9D%B4%EB%A7%88%EB%A3%A8%29,36.3737081,127.3592214" target="_blank" rel="noopener">위치 보기</a></li>
+            <li><span class="badge">13:30</span>굿즈샵 <a href="https://map.kakao.com/link/map/KAIST%20%EA%B5%BF%EC%A6%88%EC%83%B5%20%28%ED%95%99%EC%88%A0%EB%AC%B8%ED%99%94%EA%B4%80%201%EC%B8%B5%29,36.3691781,127.3627964" target="_blank" rel="noopener">위치 보기</a></li>
+          </ul>
         </div>
-      </li>
-      <li>
-        <div class="time">13:30<small>~ 14:00</small></div>
-        <div class="what">
-          <strong>KAIST 굿즈샵 방문</strong>
-          <p>노트 굿즈를 구입합니다.</p>
-          <p class="where">KAIST</p>
+      </details>
+    </li>
+    <li>
+      <details>
+        <summary>
+          <div class="time">14:00 ~ 15:30</div>
+          <div class="what"><b>KAIST MII 연구소 견학 · 교수님 강연</b><span>14:00 ~ 연구소 견학</span><span>14:30 ~ 홍승범 교수님 강연 · 주제는 시크릿 🤫</span><span class="place">KAIST 응용공학동(W1-1) · MII 연구소</span></div>
+          <svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </summary>
+        <div class="more">
+          <div class="stop">
+            <p class="stop-title"><span class="badge">14:00</span>KAIST 응용공학동 (W1-1)</p>
+            <p class="stop-desc">MII 연구소가 있는 건물이에요. 견학과 교수님 강연이 모두 여기에서 열려요.</p>
+            <div class="kmap" role="img" aria-label="KAIST 응용공학동 W1-1 카카오맵" data-pins="[{&quot;n&quot;: &quot;KAIST 응용공학동 W1-1&quot;, &quot;lat&quot;: 36.3656319, &quot;lng&quot;: 127.3612713}]"></div>
+            <a class="open-map" href="https://map.kakao.com/link/map/KAIST%20%EC%9D%91%EC%9A%A9%EA%B3%B5%ED%95%99%EB%8F%99%20W1-1%20%28MII%20%EC%97%B0%EA%B5%AC%EC%86%8C%29,36.3656319,127.3612713" target="_blank" rel="noopener">카카오맵에서 열기</a>
+          </div>
         </div>
-      </li>
-      <li class="changed">
-        <div class="time">14:00<small>~ 15:30</small></div>
-        <div class="what">
-          <span class="badge">시간 변경</span>
-          <strong>KAIST MII 연구소 견학</strong>
-          <p>진로 강연(홍성범 교수): 연구 분야 소개 및 질의응답</p>
-          <p class="where">KAIST MII 연구소</p>
-        </div>
-      </li>
-      <li>
-        <div class="time">15:30<small>~ 16:30</small></div>
-        <div class="what">
-          <strong>청주로 이동, 학교 도착</strong>
-          <p>도착 후 인원 점검을 하고 귀가합니다.</p>
-          <p class="where">전세버스</p>
-        </div>
-      </li>
-    </ol>
-  </section>
+      </details>
+    </li>
+    <li class="move">
+      <div class="row">
+          <div class="time">15:30 ~ 16:30</div>
+          <div class="what"><b>KAIST → 학교</b><span>전세버스 이동 · 학교 도착 후 인원 점검, 귀가</span></div>
+      </div>
+    </li>
+  </ol>
 
-  <section aria-labelledby="goals">
-    <h2 id="goals">이런 경험을 합니다</h2>
-    <ul class="goals">
-      <li>국립중앙과학관 전시 관람과 창의나래관 체험으로 과학 원리를 직접 경험합니다.</li>
-      <li>대학 연구소 견학과 교수 강연으로 이공계 연구자의 실제 모습을 만나고, 자신의 진로를 구체적으로 그려 봅니다.</li>
+  <h2>
+    <svg class="heart" viewBox="0 0 24 24" aria-hidden="true"><path fill="#f6c544" d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 2.7 4.5 6.4 4.5c2.2 0 3.9 1.2 5.6 3.3 1.7-2.1 3.4-3.3 5.6-3.3 3.7 0 5.5 3.9 4 7.3C19.5 16.4 12 21 12 21z"/></svg>
+    함께 지켜요
+  </h2>
+  <div class="note">
+    <ul>
+      <li>이동하거나 관람할 때는 인솔 선생님과 함께 움직이고, 인원 점검에 바로 응해요.</li>
+      <li>체험 기관을 미리 조사하고, 강연 때 여쭤볼 질문을 준비해 와요.</li>
+      <li>다녀온 뒤에는 체험 소감문을 쓰고 결과를 함께 나눠요.</li>
     </ul>
-  </section>
+  </div>
 
-  <footer>서원중학교 이공계 진로교육 · 2026. 12. 2. 기준 일정</footer>
+  <footer>이지쌤의 이지한 과학 · 서원중학교</footer>
 </main>
+<script>
+(function () {
+  var KEY = "75eb282a58d329e0175644110f132dee";   // 카카오맵 JavaScript 키 (gimiijii.github.io 에서만 작동)
+  var state = "idle", waiting = [];
+  function fail(el) {
+    el.classList.add("failed");
+    el.textContent = "지도를 불러오지 못했어요. 아래 버튼을 누르면 카카오맵에서 볼 수 있어요.";
+  }
+  function sdk(done) {
+    if (state === "ready") return done(true);
+    if (state === "failed") return done(false);
+    waiting.push(done);
+    if (state === "loading") return;
+    state = "loading";
+    var finish = function (ok) {
+      if (state !== "loading") return;
+      state = ok ? "ready" : "failed";
+      waiting.splice(0).forEach(function (f) { f(ok); });
+    };
+    var tag = document.createElement("script");
+    tag.src = "https://dapi.kakao.com/v2/maps/sdk.js?appkey=" + KEY + "&autoload=false";
+    tag.onload = function () {
+      try { kakao.maps.load(function () { finish(true); }); } catch (e) { finish(false); }
+    };
+    tag.onerror = function () { finish(false); };
+    setTimeout(function () { finish(false); }, 8000);
+    document.head.appendChild(tag);
+  }
+  function draw(el) {
+    if (el.dataset.done) return;
+    el.dataset.done = "1";
+    sdk(function (ok) {
+      if (!ok) return fail(el);
+      try {
+        var pins = JSON.parse(el.dataset.pins);
+        var first = new kakao.maps.LatLng(pins[0].lat, pins[0].lng);
+        var map = new kakao.maps.Map(el, { center: first, level: 3 });
+        var bounds = new kakao.maps.LatLngBounds();
+        pins.forEach(function (p) {
+          var at = new kakao.maps.LatLng(p.lat, p.lng);
+          new kakao.maps.Marker({ map: map, position: at, title: p.n });
+          var label = document.createElement("div");
+          label.className = "kpin"; label.textContent = p.n;
+          new kakao.maps.CustomOverlay({ map: map, position: at, content: label, yAnchor: 1 });
+          bounds.extend(at);
+        });
+        map.addControl(new kakao.maps.ZoomControl(), kakao.maps.ControlPosition.RIGHT);
+        if (pins.length > 1) map.setBounds(bounds, 60, 40, 30, 40);
+      } catch (e) { fail(el); }
+    });
+  }
+  function each(list, f) { Array.prototype.forEach.call(list, f); }
+  function drawShown(d) {
+    each(d.querySelectorAll(".kmap"), function (el) { if (el.offsetParent !== null) draw(el); });
+  }
+  // 어느 위치를 보여 줄지 정합니다. which 가 없으면 전부 보여 줍니다.
+  function show(d, which) {
+    each(d.querySelectorAll(".stop[data-stop]"), function (st) {
+      st.hidden = !!which && st.dataset.stop !== which;
+      st.classList.toggle("solo", !!which);
+    });
+    each(d.querySelectorAll("button.pick"), function (b) {
+      b.setAttribute("aria-pressed", String(b.dataset.pick === which));
+    });
+  }
+  each(document.querySelectorAll("ol.plan details"), function (d) {
+    var chosen = null;
+    d.addEventListener("toggle", function () {
+      if (d.open) drawShown(d); else { chosen = null; show(d, null); }
+    });
+    each(d.querySelectorAll("button.pick"), function (b) {
+      b.addEventListener("click", function (e) {
+        e.preventDefault(); e.stopPropagation();
+        if (d.open && chosen === b.dataset.pick) { d.open = false; return; }
+        chosen = b.dataset.pick;
+        show(d, chosen);
+        if (d.open) drawShown(d); else d.open = true;
+      });
+    });
+  });
+})();
+</script>
 </body>
 </html>
