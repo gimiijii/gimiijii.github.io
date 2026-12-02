@@ -13,6 +13,7 @@ space: docs, assess, archive, research, games, worksheets, simulations
 into first: 새 글을 만들지 않고 그 폴더의 첫 글에 첨부로 붙입니다.
 into title: 새 글을 만들지 않고 --title 과 제목이 같은 기존 글에 첨부로 붙입니다. (--folder 를 비우면 모든 폴더에서 찾음)
 note: into title 일 때 그 글의 내용 끝에 덧붙일 한 줄.
+link: 파일 없이 링크만 보낼 때. --folder 폴더에 --title 제목의 글이 생기고 링크가 연결됩니다.
 """
 import argparse, base64, json, mimetypes, os, secrets, sys
 from cryptography.hazmat.primitives import hashes
@@ -39,13 +40,28 @@ def main():
     ap.add_argument("--title", default="")
     ap.add_argument("--into", default="", choices=["", "first", "title"])
     ap.add_argument("--note", default="")
-    ap.add_argument("files", nargs="+")
+    ap.add_argument("--link", default="", help="파일 대신 링크 하나를 글로 보냅니다 (--title 이 글 제목).")
+    ap.add_argument("files", nargs="*")
     a = ap.parse_args()
 
     jwk = json.load(open(a.key, encoding="utf-8"))["pub"]
     pub = rsa.RSAPublicNumbers(b64url_int(jwk["e"]), b64url_int(jwk["n"])).public_key()
     oaep = padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None)
     os.makedirs(a.out, exist_ok=True)
+
+    if a.link:
+        if not a.link.lower().startswith(("http://", "https://")):
+            sys.exit("링크는 http:// 또는 https:// 로 시작해야 합니다.")
+        key, miv = secrets.token_bytes(32), secrets.token_bytes(12)
+        meta = {"kind": "link", "space": a.space, "folder": a.folder, "title": a.title, "note": a.note, "url": a.link}
+        rec = {
+            "v": 1,
+            "wk": b64(pub.encrypt(key, oaep)),
+            "meta": {"iv": b64(miv), "ct": b64(AESGCM(key).encrypt(miv, json.dumps(meta, ensure_ascii=False).encode(), None))},
+        }
+        ident = secrets.token_hex(16)
+        json.dump(rec, open(os.path.join(a.out, ident + ".json"), "w", encoding="utf-8"))
+        print(ident, "link", a.title)
 
     for path in a.files:
         data = open(path, "rb").read()

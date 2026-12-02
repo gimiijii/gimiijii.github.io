@@ -1429,7 +1429,7 @@
     take.disabled = toss.disabled = S.busy;
     root.appendChild(toolbar("Claude가 보낸 파일 " + S.inbox.length + "개", [take, toss]));
     var names = S.inbox.map(function (b) {
-      return String(b.meta.name || "파일") + (b.meta.folder ? " → " + b.meta.folder : "");
+      return String(b.meta.name || (b.meta.kind === "link" ? "링크: " + (b.meta.title || b.meta.url) : "파일")) + (b.meta.folder ? " → " + b.meta.folder : "");
     }).join(", ");
     root.appendChild(el("p", "notice inbox-list", names));
   }
@@ -1473,6 +1473,18 @@
     made[tag] = target;
     target.files.push(file);
   }
+  // 파일 없이 링크만 온 경우: 그 폴더에 제목과 링크가 있는 글을 하나 만듭니다.
+  function placeInboxLink(data, meta) {
+    var url = String(meta.url || "");
+    if (!/^https?:\/\//i.test(url)) throw new Error("fail");
+    var name = String(meta.folder || ""), fi = -1;
+    data.folders.forEach(function (f, i) { if (fi < 0 && f.name === name) fi = i; });
+    if (fi < 0) {
+      if (name) { data.folders.push({ name: name, items: [] }); fi = data.folders.length - 1; }
+      else { if (!data.folders.length) data.folders.push({ name: FIRST_FOLDER, items: [] }); fi = 0; }
+    }
+    data.folders[fi].items.unshift({ title: String(meta.title || ""), url: url, body: String(meta.note || ""), files: [] });
+  }
   async function removeInbox(ids) {
     for (var i = 0; i < ids.length; i++) {
       try { await ghDelete(INBOX_DIR + "/" + ids[i] + ".bin"); } catch (e) {}
@@ -1487,6 +1499,7 @@
       var data = clone(S.data), made = {};
       for (var i = 0; i < S.inbox.length; i++) {
         var box = S.inbox[i], m = box.meta;
+        if (m.kind === "link") { placeInboxLink(data, m); taken.push(box.id); continue; }
         var res = await ghFetch(ghUrl(INBOX_DIR + "/" + box.id + ".bin") + refQuery(), { raw: true });
         if (!res) throw new Error("fail");
         var bytes = await decryptBytes(m.fiv, new Uint8Array(await res.arrayBuffer()), box.key);
