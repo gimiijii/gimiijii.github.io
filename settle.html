@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>정산서 · 이지쌤의 이지한 과학</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="stylesheet" href="style.css?v=1202203741">
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <a class="brand" href="index.html">이지쌤의 이지한 과학</a>
+    <nav class="menu" aria-label="카테고리">
+        <a href="stem.html">서원중 이공계 진로체험</a>
+        <a href="class.html">우리반</a>
+        <a href="games.html">학습게임</a>
+        <a href="worksheets.html">내용 정리 학습지</a>
+        <a href="simulations.html">학습 시뮬레이션</a>
+        <a href="submit.html">과제제출</a>
+        <a href="assess.html" class="locked" data-locked>평가</a>
+        <a href="docs.html" class="locked" data-locked>학교 문서</a>
+        <a href="archive.html" class="locked" data-locked>이지쌤의 아카이브</a>
+        <a href="research.html" class="locked" data-locked>연구 아카이브</a>
+        <a href="sidejob.html" class="locked" data-locked>이지의 부업</a>
+        <a href="settle.html" class="locked" data-locked aria-current="page">정산서</a>
+    </nav>
+    <button class="lock-btn" id="site-lock" type="button" hidden></button>
+  </div>
+</header>
+<main class="wrap mid">
+  <div class="head">
+    <h1>정산서</h1>
+    <p>정산서를 모아 두는 잠긴 공간입니다.</p>
+  </div>
+  <div id="space" class="vault" data-space="settle" data-mode="locked" data-first-folder="정산서"></div>
+</main>
+<footer class="foot">© 이지쌤의 이지한 과학</footer>
+<script src="config.js?v=1202203741"></script>
+<script src="space.js?v=1202203741"></script>
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});</script>
+</body>
+</html>
