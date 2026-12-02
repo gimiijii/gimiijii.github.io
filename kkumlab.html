@@ -115,6 +115,9 @@
   .note { background: var(--card); border: 1.5px dashed var(--sun); border-radius: 16px; padding: 16px 18px 16px 20px; }
   .note ul { margin: 0; padding-left: 18px; }
   .note li { margin: 3px 0; font-size: 15.5px; }
+  .home { display: inline-block; margin-bottom: 14px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink); font-size: 14px; font-weight: 600; text-decoration: none; }
+  .home:hover { background: var(--soft); }
+  footer a { color: inherit; }
   footer { margin-top: 30px; font-size: 13.5px; color: var(--sub); text-align: center; }
   @media (prefers-reduced-motion: reduce) { .arrow { transition: none; } }
   @media (max-width: 420px) {
@@ -130,6 +133,7 @@
 </head>
 <body>
 <main>
+  <a class="home" href="index.html">← 이지쌤의 이지한 과학 첫 화면</a>
   <div class="site">
     <svg class="heart" viewBox="0 0 24 24" aria-hidden="true"><path fill="#f6c544" d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 2.7 4.5 6.4 4.5c2.2 0 3.9 1.2 5.6 3.3 1.7-2.1 3.4-3.3 5.6-3.3 3.7 0 5.5 3.9 4 7.3C19.5 16.4 12 21 12 21z"/></svg>
     서원중학교 · 이공계 진로체험
@@ -317,7 +321,7 @@
     </ul>
   </div>
 
-  <footer>이지쌤의 이지한 과학 · 서원중학교</footer>
+  <footer><a href="index.html">이지쌤의 이지한 과학</a> · 서원중학교</footer>
 </main>
 <script>
 (function () {
