@@ -348,7 +348,7 @@
     document.head.appendChild(tag);
   }
   function draw(el) {
-    if (el.dataset.done) return;
+    if (el.dataset.done) { if (el._fit) el._fit(); return; }
     el.dataset.done = "1";
     sdk(function (ok) {
       if (!ok) return fail(el);
@@ -366,7 +366,13 @@
           bounds.extend(at);
         });
         map.addControl(new kakao.maps.ZoomControl(), kakao.maps.ControlPosition.RIGHT);
-        if (pins.length > 1) map.setBounds(bounds, 60, 40, 30, 40);
+        // 칸이 펼쳐진 뒤의 실제 크기에 맞춰 다시 가운데로 옮깁니다.
+        el._fit = function () {
+          map.relayout();
+          if (pins.length > 1) map.setBounds(bounds, 60, 40, 30, 40); else map.setCenter(first);
+        };
+        el._fit();
+        setTimeout(el._fit, 300);
       } catch (e) { fail(el); }
     });
   }
