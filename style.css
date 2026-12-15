@@ -440,3 +440,15 @@ footer.foot { max-width: 1120px; margin: 0 auto; padding: 0 20px 40px; color: va
 /* the site name is the way back to the first screen: only as wide as its text, and it reacts to the pointer */
 .brand { justify-self: start; padding: 4px 8px; margin-left: -8px; border-radius: 10px; }
 .brand:hover { background: var(--accent-soft); }
+
+/* 카드 안의 긴 글: '⋯ 더 보기'를 누르거나 카드를 펼치면 전부 보입니다. */
+.more-dots {
+  font: inherit; font-size: 0.85rem; font-weight: 600; color: var(--accent); background: var(--accent-soft);
+  border: 0; border-radius: 8px; padding: 5px 12px; cursor: pointer;
+}
+.item-body.cut { cursor: pointer; }
+.folder.expanded .item-body.clamp,
+.folder .item-row.full .item-body.clamp { display: block; -webkit-line-clamp: unset; overflow: visible; cursor: auto; }
+.folder.some-full { height: auto; min-height: 300px; }
+.folder.some-full .folder-body { overflow: visible; }
+.folder.compact .more-dots { display: none; }

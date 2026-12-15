@@ -660,6 +660,33 @@
     root.appendChild(noteLine());
   }
 
+  // 카드 안의 글 미리보기: 세 줄을 넘으면 '⋯ 더 보기'가 생기고, 누르면 그 글이 전부 보입니다. 글을 눌러도 됩니다.
+  function addPreview(li, sec, text) {
+    var p = el("p", "item-body clamp", text);
+    var more = btn("⋯ 더 보기", "more-dots", function () { li.setFull(!li.classList.contains("full")); });
+    more.hidden = true;
+    more.setAttribute("aria-expanded", "false");
+    li.setFull = function (full) {
+      li.classList.toggle("full", full);
+      more.textContent = full ? "접기" : "⋯ 더 보기";
+      more.setAttribute("aria-expanded", String(full));
+      sec.classList.toggle("some-full", !!sec.querySelector(".item-row.full"));
+    };
+    li.checkMore = function () {
+      if (li.classList.contains("full") || !p.clientHeight) return;
+      var cut = p.scrollHeight > p.clientHeight + 2;
+      more.hidden = !cut;
+      p.classList.toggle("cut", cut);
+    };
+    p.addEventListener("click", function () {
+      if (!more.hidden && more.offsetParent && !li.classList.contains("full")) li.setFull(true);
+    });
+    // 화면 폭이나 글꼴이 바뀌어 줄 수가 달라지면 다시 확인합니다.
+    if (window.ResizeObserver) new ResizeObserver(function () { li.checkMore(); }).observe(p);
+    li.appendChild(p);
+    li.appendChild(more);
+  }
+
   function showView() {
     S.draft = null;
     var canEdit = B.canEdit();
@@ -756,7 +783,7 @@
             li.appendChild(alt);
           }
           if (it.files.length) li.appendChild(el("span", "item-attach only-compact", "첨부 " + it.files.length));
-          if (it.body) li.appendChild(el("p", "item-body clamp", it.body));
+          if (it.body) addPreview(li, sec, it.body);
           if (it.files.length) {
             var chips = el("div", "file-list");
             it.files.forEach(function (x) { chips.appendChild(fileChip(x)); });
@@ -766,6 +793,7 @@
         });
         body.appendChild(ul);
         grid.appendChild(sec);
+        Array.prototype.forEach.call(sec.querySelectorAll(".item-row"), function (r) { if (r.checkMore) r.checkMore(); });
 
         // 모든 폴더 카드는 같은 크기입니다. 내용이 넘치면 글 제목만 한 줄씩 추려서 보여 주고,
         // '펼치기'를 누르면 글 내용과 첨부파일까지 다 보입니다.
@@ -774,7 +802,8 @@
           var expand = btn("펼치기", "expand", function () {
             var open = sec.classList.toggle("expanded");
             // 전체를 펼치거나 접으면, 글 하나씩 펼쳐 둔 것은 처음 상태로 돌립니다.
-            sec.classList.remove("some-open");
+            sec.classList.remove("some-open", "some-full");
+            Array.prototype.forEach.call(sec.querySelectorAll(".item-row.full"), function (r) { r.setFull(false); });
             Array.prototype.forEach.call(sec.querySelectorAll(".item-row.open"), function (r) { r.classList.remove("open"); });
             Array.prototype.forEach.call(sec.querySelectorAll(".row-toggle"), function (t) { t.setAttribute("aria-expanded", "false"); });
             expand.textContent = open ? "접기" : "펼치기";
