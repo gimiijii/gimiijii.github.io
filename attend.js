@@ -196,7 +196,8 @@
   /* ---------- 오른쪽: 그날 전달사항 체크리스트 ---------- */
   var pickMode = null;   // 골라서 지우기 중인 날짜 (그 날이 아니면 꺼집니다)
   var picked = [];       // 지우려고 고른 전달사항
-  var askAll = false;    // '전체 지우기'를 한 번 눌러 확인을 기다리는 중
+  var askAll = false;
+  var editing = null;    // 수정 중인 전달사항    // '전체 지우기'를 한 번 눌러 확인을 기다리는 중
   function notesOf(date) { return D.notes[date] || []; }
   function notesChanged() {
     if (D.notes[day] && !D.notes[day].length) delete D.notes[day];
@@ -220,8 +221,10 @@
     notesEl.appendChild(head);
 
     if (pickMode !== day) { pickMode = null; picked = []; }
+    if (editing && list.indexOf(editing) < 0) editing = null;
     if (!edit || !list.length) askAll = false;
     var picking = pickMode === day;
+    var focusEdit = null;
     var ul = el("ul", "att-todo" + (picking ? " picking" : ""));
     list.forEach(function (it, i) {
       var li = el("li", (it.done ? "done" : "") + (picking && picked.indexOf(it) >= 0 ? " picked" : ""));
@@ -245,20 +248,44 @@
       cb.type = "checkbox"; cb.checked = !!it.done; cb.disabled = !edit;
       cb.setAttribute("aria-label", "완료");
       cb.addEventListener("change", function () { it.done = cb.checked; notesChanged(); paintNotes(); });
-      var tx = el("input", "att-todo-text");
-      tx.type = "text"; tx.value = it.t; tx.disabled = !edit;
-      tx.setAttribute("aria-label", (i + 1) + "번째 전달사항");
-      tx.addEventListener("input", function () { it.t = tx.value; notesChanged(); });
-      tx.addEventListener("blur", function () { if (!it.t.trim()) { list.splice(list.indexOf(it), 1); notesChanged(); paintNotes(); } });
-      li.appendChild(cb); li.appendChild(tx);
-      if (edit) {
-        var del = button("×", "att-todo-del", function () { list.splice(list.indexOf(it), 1); notesChanged(); paintNotes(); });
-        del.setAttribute("aria-label", "이 전달사항 지우기");
-        li.appendChild(del);
+      li.appendChild(cb);
+      if (editing === it && edit) {
+        // 수정 중: 글 칸 + 저장/취소 (Enter 저장, Esc 취소)
+        li.classList.add("editing");
+        var tx = el("input", "att-todo-text");
+        tx.type = "text"; tx.value = it.t;
+        tx.setAttribute("aria-label", (i + 1) + "번째 전달사항 고치기");
+        var saveEdit = function () {
+          var v = tx.value.trim();
+          editing = null;
+          if (!v) list.splice(list.indexOf(it), 1); else it.t = v;
+          notesChanged(); paintNotes();
+        };
+        tx.addEventListener("keydown", function (e) {
+          if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); saveEdit(); }
+          else if (e.key === "Escape") { editing = null; paintNotes(); }
+        });
+        li.appendChild(tx);
+        li.appendChild(button("저장", "att-todo-btn save", saveEdit));
+        li.appendChild(button("취소", "att-todo-btn", function () { editing = null; paintNotes(); }));
+        focusEdit = tx;
+      } else {
+        var lb = el("span", "att-todo-text att-todo-label", it.t);
+        li.appendChild(lb);
+        if (edit) {
+          var ed = button("수정", "att-todo-btn", function () { editing = it; paintNotes(); });
+          ed.setAttribute("aria-label", (i + 1) + "번째 전달사항 수정");
+          lb.addEventListener("dblclick", function () { editing = it; paintNotes(); });
+          li.appendChild(ed);
+          var del = button("×", "att-todo-del", function () { list.splice(list.indexOf(it), 1); notesChanged(); paintNotes(); });
+          del.setAttribute("aria-label", "이 전달사항 지우기");
+          li.appendChild(del);
+        }
       }
       ul.appendChild(li);
     });
     notesEl.appendChild(ul);
+    if (focusEdit) { focusEdit.focus(); focusEdit.select(); }
     if (!list.length) notesEl.appendChild(el("p", "att-muted", edit ? "아직 전달사항이 없어요." : "전달사항이 없어요."));
 
     if (!edit) return;

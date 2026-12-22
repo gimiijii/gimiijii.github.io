@@ -662,3 +662,11 @@ footer.foot { max-width: 1120px; margin: 0 auto; padding: 0 20px 40px; color: va
 .att-mn-items li:not(.done) .att-mn-mark { color: var(--muted); }
 .att-mn-items li.done { text-decoration: none; }
 .att-mn-items li.done span:last-child { text-decoration: line-through; }
+
+/* 전달사항 수정 버튼 */
+.att-todo-label { padding: 4px 6px; overflow-wrap: anywhere; }
+.att-todo-btn { flex: none; font: inherit; font-size: 0.75rem; color: var(--muted); background: none; border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; cursor: pointer; }
+.att-todo-btn:hover { color: var(--accent); border-color: var(--accent-line); }
+.att-todo-btn.save { color: var(--on-sun); background: var(--sun); border-color: var(--sun); font-weight: 600; }
+.att-todo li.editing { background: var(--accent-soft); }
+.att-notes li.editing input.att-todo-text { border-color: var(--accent-line); background: var(--surface); }
