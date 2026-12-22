@@ -11,6 +11,7 @@
   var CLS = { "지각": "k-late", "조퇴": "k-early", "결석": "k-absent", "결과": "k-skip" };
   var DAYS = ["일", "월", "화", "수", "목", "금", "토"];
   var DEFAULT_COUNT = 29;
+  var NOTES = "_notes";   // 저장할 때 전달사항이 바뀐 날을 표시하는 이름
 
   var D = null;          // { v, roster:[{no,name}], days:{ "YYYY-MM-DD": { "번호": { m:{ "0":"지각" }, memo:"" } } } }
   var sha = null;
@@ -45,7 +46,7 @@
   function blank() {
     var roster = [];
     for (var i = 1; i <= DEFAULT_COUNT; i++) roster.push({ no: i, name: "" });
-    return { v: 1, roster: roster, days: {} };
+    return { v: 1, roster: roster, days: {}, notes: {} };
   }
   function normalize(d) {
     var out = blank();
@@ -54,6 +55,7 @@
         .filter(function (r) { return r.no > 0; });
     }
     if (d && d.days && typeof d.days === "object") out.days = d.days;
+    if (d && d.notes && typeof d.notes === "object") out.notes = d.notes;
     return out;
   }
   function rec(date, no, make) {
@@ -151,6 +153,10 @@
         var merged = normalize(remote && remote.data);
         Object.keys(days).forEach(function (k) {
           Object.keys(days[k]).forEach(function (no) {
+            if (no === NOTES) {   // 그날 전달사항
+              if (D.notes[k] && D.notes[k].length) merged.notes[k] = D.notes[k]; else delete merged.notes[k];
+              return;
+            }
             var mine = D.days[k] && D.days[k][no];
             if (mine) { merged.days[k] = merged.days[k] || {}; merged.days[k][no] = mine; }
             else if (merged.days[k]) delete merged.days[k][no];
@@ -184,7 +190,137 @@
   });
 
   /* ---------- 화면 ---------- */
-  var sumEl = null, monthEl = null, tableWrap = null;
+  var sumEl = null, monthEl = null, tableWrap = null, notesEl = null;
+
+  /* ---------- 오른쪽: 그날 전달사항 체크리스트 ---------- */
+  var pickMode = null;   // 골라서 지우기 중인 날짜 (그 날이 아니면 꺼집니다)
+  var picked = [];       // 지우려고 고른 전달사항
+  var askAll = false;    // '전체 지우기'를 한 번 눌러 확인을 기다리는 중
+  function notesOf(date) { return D.notes[date] || []; }
+  function notesChanged() {
+    if (D.notes[day] && !D.notes[day].length) delete D.notes[day];
+    changed(day, NOTES);
+  }
+  // 이 날 전에 전달사항이 있었던 가장 가까운 날
+  function prevNotesDay() {
+    var keys = Object.keys(D.notes).filter(function (k) { return k < day && D.notes[k].length; }).sort();
+    return keys.length ? keys[keys.length - 1] : null;
+  }
+  function paintNotes(focusNew) {
+    if (!notesEl) return;
+    var edit = canEdit();
+    var list = notesOf(day);
+    notesEl.textContent = "";
+    var head = el("div", "att-notes-head");
+    head.appendChild(el("h3", null, "전달사항"));
+    var done = list.filter(function (x) { return x.done; }).length;
+    head.appendChild(el("span", "att-muted", list.length ? done + " / " + list.length + " 완료" : shortLabel(day)));
+    notesEl.appendChild(head);
+
+    if (pickMode !== day) { pickMode = null; picked = []; }
+    if (!edit || !list.length) askAll = false;
+    var picking = pickMode === day;
+    var ul = el("ul", "att-todo" + (picking ? " picking" : ""));
+    list.forEach(function (it, i) {
+      var li = el("li", (it.done ? "done" : "") + (picking && picked.indexOf(it) >= 0 ? " picked" : ""));
+      if (picking) {
+        var pk = el("input", "att-pick-box");
+        pk.type = "checkbox"; pk.checked = picked.indexOf(it) >= 0;
+        pk.setAttribute("aria-label", (i + 1) + "번째 전달사항 고르기");
+        pk.addEventListener("change", function () {
+          var at = picked.indexOf(it);
+          if (pk.checked && at < 0) picked.push(it); else if (!pk.checked && at >= 0) picked.splice(at, 1);
+          paintNotes();
+        });
+        li.appendChild(pk);
+        var lab = el("span", "att-todo-text att-todo-read", it.t);
+        lab.addEventListener("click", function () { pk.click(); });
+        li.appendChild(lab);
+        ul.appendChild(li);
+        return;
+      }
+      var cb = el("input");
+      cb.type = "checkbox"; cb.checked = !!it.done; cb.disabled = !edit;
+      cb.setAttribute("aria-label", "완료");
+      cb.addEventListener("change", function () { it.done = cb.checked; notesChanged(); paintNotes(); });
+      var tx = el("input", "att-todo-text");
+      tx.type = "text"; tx.value = it.t; tx.disabled = !edit;
+      tx.setAttribute("aria-label", (i + 1) + "번째 전달사항");
+      tx.addEventListener("input", function () { it.t = tx.value; notesChanged(); });
+      tx.addEventListener("blur", function () { if (!it.t.trim()) { list.splice(list.indexOf(it), 1); notesChanged(); paintNotes(); } });
+      li.appendChild(cb); li.appendChild(tx);
+      if (edit) {
+        var del = button("×", "att-todo-del", function () { list.splice(list.indexOf(it), 1); notesChanged(); paintNotes(); });
+        del.setAttribute("aria-label", "이 전달사항 지우기");
+        li.appendChild(del);
+      }
+      ul.appendChild(li);
+    });
+    notesEl.appendChild(ul);
+    if (!list.length) notesEl.appendChild(el("p", "att-muted", edit ? "아직 전달사항이 없어요." : "전달사항이 없어요."));
+
+    if (!edit) return;
+    if (list.length) {
+      var bulk = el("div", "att-todo-bulk");
+      if (picking) {
+        var go = button("고른 " + picked.length + "개 지우기", "att-bulk danger", function () {
+          if (!picked.length) return;
+          D.notes[day] = list.filter(function (x) { return picked.indexOf(x) < 0; });
+          pickMode = null; picked = []; notesChanged(); paintNotes();
+        });
+        go.disabled = !picked.length;
+        bulk.appendChild(go);
+        bulk.appendChild(button(picked.length === list.length ? "모두 풀기" : "모두 고르기", "att-bulk", function () {
+          picked = picked.length === list.length ? [] : list.slice(); paintNotes();
+        }));
+        bulk.appendChild(button("취소", "att-bulk", function () { pickMode = null; picked = []; paintNotes(); }));
+      } else if (askAll) {
+        bulk.appendChild(el("span", "att-bulk-ask", shortLabel(day) + " 전달사항 " + list.length + "개를 모두 지울까요?"));
+        bulk.appendChild(button("모두 지우기", "att-bulk danger", function () { delete D.notes[day]; askAll = false; changed(day, NOTES); paintNotes(); }));
+        bulk.appendChild(button("취소", "att-bulk", function () { askAll = false; paintNotes(); }));
+      } else {
+        bulk.appendChild(button("골라서 지우기", "att-bulk", function () { pickMode = day; picked = []; paintNotes(); }));
+        var doneCount = list.filter(function (x) { return x.done; }).length;
+        if (doneCount) bulk.appendChild(button("완료한 것 지우기 (" + doneCount + ")", "att-bulk", function () {
+          D.notes[day] = list.filter(function (x) { return !x.done; }); notesChanged(); paintNotes();
+        }));
+        bulk.appendChild(button("전체 지우기", "att-bulk danger", function () { askAll = true; paintNotes(); }));
+      }
+      notesEl.appendChild(bulk);
+    }
+    if (picking) return;
+    var add = el("input", "att-todo-new");
+    add.type = "text"; add.placeholder = "전달사항 적고 Enter";
+    add.setAttribute("aria-label", "새 전달사항");
+    function addOne() {
+      var v = add.value.trim();
+      if (!v) return;
+      if (!D.notes[day]) D.notes[day] = [];
+      D.notes[day].push({ t: v, done: false });
+      notesChanged(); paintNotes(true);
+    }
+    add.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); addOne(); } });
+    var row = el("div", "att-todo-add");
+    row.appendChild(add);
+    row.appendChild(button("추가", "btn ghost small", addOne));
+    notesEl.appendChild(row);
+
+    // 지난번에 못 끝낸 전달사항을 오늘로 가져오기
+    var prev = prevNotesDay();
+    if (prev) {
+      var left = D.notes[prev].filter(function (x) { return !x.done && x.t.trim(); });
+      var have = {}; list.forEach(function (x) { have[x.t] = 1; });
+      left = left.filter(function (x) { return !have[x.t]; });
+      if (left.length) {
+        notesEl.appendChild(button(shortLabel(prev) + "에 못 끝낸 " + left.length + "개 가져오기", "att-todo-carry", function () {
+          if (!D.notes[day]) D.notes[day] = [];
+          left.forEach(function (x) { D.notes[day].push({ t: x.t, done: false }); });
+          notesChanged(); paintNotes();
+        }));
+      }
+    }
+    if (focusNew) add.focus();
+  }
 
   function render() {
     if (!D) return;
@@ -267,7 +403,14 @@
     });
     t.appendChild(tb);
     tableWrap.appendChild(t);
-    box.appendChild(tableWrap);
+    // 왼쪽: 출결 표, 오른쪽: 그날 전달사항
+    var main = el("div", "att-main");
+    main.appendChild(tableWrap);
+    notesEl = el("aside", "att-notes");
+    notesEl.setAttribute("aria-label", "전달사항");
+    main.appendChild(notesEl);
+    box.appendChild(main);
+    paintNotes();
 
     monthEl = el("div", "att-month");
     box.appendChild(monthEl);
