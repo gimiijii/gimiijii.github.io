@@ -572,3 +572,25 @@ footer.foot { max-width: 1120px; margin: 0 auto; padding: 0 20px 40px; color: va
 .att-total td.att-detail { text-align: left; white-space: normal; min-width: 280px; padding: 6px 10px; }
 .att-detail-line { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; padding: 2px 0; }
 .att-detail-line .att-chip { padding: 1px 8px; font-size: 0.8rem; }
+
+/* 출결 표를 촘촘하게: 29명이 한 화면에 들어오도록 */
+.attend { gap: 10px; padding: 16px 18px; }
+.att-tools { gap: 4px; }
+.att-mode { padding: 4px 12px; font-size: 0.85rem; }
+.att-hint { font-size: 0.78rem; }
+.att-sum { font-size: 0.85rem; gap: 2px 14px; }
+.att-tag { font-size: 0.75rem; padding: 1px 6px; }
+.att-table:not(.att-total) { font-size: 0.82rem; table-layout: fixed; }
+.att-table:not(.att-total) th, .att-table:not(.att-total) td { padding: 1px 2px; }
+.att-table:not(.att-total) thead th { padding: 4px 2px; font-size: 0.75rem; }
+.att-table:not(.att-total) .att-no { width: 38px; }
+.att-table:not(.att-total) .att-memo { width: 24%; min-width: 120px; }
+.att-cell { height: 22px; min-width: 40px; font-size: 0.7rem; border-radius: 5px; line-height: 1; padding: 0; }
+.att-memo-in { font-size: 0.8rem; padding: 1px 6px; height: 22px; border-radius: 5px; }
+.att-table:not(.att-total) tbody tr { border-bottom-color: var(--line); }
+@media (max-width: 560px) { .att-cell { min-width: 36px; } }
+.att-table:not(.att-total) td, .att-table:not(.att-total) tbody th { line-height: 1.2; height: 25px; }
+.att-cell, .att-memo-in { display: block; }
+.att-table:not(.att-total) td, .att-table:not(.att-total) tbody th { height: 22px; padding-top: 0; padding-bottom: 0; }
+.att-cell, .att-memo-in { height: 20px; }
+.attend > .att-scroll { max-width: 1000px; }

@@ -256,7 +256,7 @@
       });
       var mt = el("td", "att-memo");
       var memo = el("input", "att-memo-in");
-      memo.type = "text"; memo.value = (r && r.memo) || ""; memo.placeholder = canEdit() ? "사유" : "";
+      memo.type = "text"; memo.value = (r && r.memo) || ""; memo.placeholder = "";
       memo.dataset.key = s.no + "-memo";
       memo.setAttribute("aria-label", s.no + "번 메모");
       memo.disabled = !canEdit();
