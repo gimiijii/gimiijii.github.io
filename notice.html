@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
-<link rel="stylesheet" href="style.css?v=1222212413">
+<link rel="stylesheet" href="style.css?v=1222212726">
 </head>
 <body>
 <header class="top">
@@ -37,13 +37,15 @@
 <main class="wrap mid">
   <div class="head">
     <h1>학급 안내</h1>
-    <p>학급 안내를 모아 두는 잠긴 공간입니다.</p>
+    <p>학급 안내와 출결을 모아 두는 잠긴 공간입니다.</p>
   </div>
+  <section id="attend" class="attend" aria-label="출결 체크" hidden></section>
   <div id="space" class="vault" data-space="notice" data-mode="locked" data-first-folder="학급 안내"></div>
 </main>
 <footer class="foot">© 이지쌤의 이지한 과학</footer>
-<script src="config.js?v=1222212413"></script>
-<script src="space.js?v=1222212413"></script>
+<script src="config.js?v=1222212726"></script>
+<script src="attend.js?v=1222212726"></script>
+<script src="space.js?v=1222212726"></script>
 <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});</script>
 </body>
 </html>

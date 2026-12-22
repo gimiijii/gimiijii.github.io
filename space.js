@@ -419,6 +419,22 @@
 
   var B = LOCKED ? GHS : PUB;
 
+  /* 잠긴 카테고리에 붙는 다른 기능(예: 학급 안내의 출결 체크)이 같은 비밀번호 열쇠로
+     자기 파일을 암호화해 읽고 쓸 수 있게 하는 작은 창구입니다. */
+  window.EZSPACE = {
+    opened: function () { return GHS.opened(); },
+    canEdit: function () { return !!A.gh; },
+    readSealed: async function (path) {
+      var f = await ghReadText(path);
+      if (!f) return null;
+      return { sha: f.sha, data: await openJson(JSON.parse(f.text)) };
+    },
+    writeSealed: async function (path, obj, sha) {
+      var box = await sealJson(obj);
+      return ghWrite(path, toB64(utf8(JSON.stringify(box))), sha || null);
+    }
+  };
+
   /* ---------- screens ---------- */
   function clear() { root.textContent = ""; }
   function message(title, text) {
@@ -1567,6 +1583,7 @@
       showView();
       paintLock();
       checkInbox();
+      if (LOCKED) document.dispatchEvent(new CustomEvent("ezspace:open"));
     } catch (e) {
       if (e && e.message === "auth" && LOCKED) { B.lock(); start(); return; }
       message("내용을 불러오지 못했어요", "인터넷 연결을 확인하고 새로고침해 주세요.");
@@ -1631,6 +1648,7 @@
   if (lockBtn) lockBtn.addEventListener("click", function () {
     if (GHS.opened()) {
       GHS.lock(); paintLock();
+      document.dispatchEvent(new CustomEvent("ezspace:lock"));
       S.note = "";
       if (LOCKED) { S.data = null; start(); } else if (HAS && S.data) showView();
       return;

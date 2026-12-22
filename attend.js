@@ -1,0 +1,412 @@
+/* 학급 안내 > 출결 체크
+   번호별로 조회~7교시 칸에 지각·조퇴·결석·결과를 표시하고, 날짜를 넘겨 가며 봅니다.
+   내용은 잠긴 카테고리와 같은 비밀번호 열쇠로 암호화해서 data/attend-notice.json 에 저장합니다. */
+(function () {
+  "use strict";
+  var box = document.getElementById("attend");
+  if (!box) return;
+  var PATH = "data/attend-notice.json";
+  var PERIODS = ["조회", "1교시", "2교시", "3교시", "4교시", "5교시", "6교시", "7교시"];
+  var KINDS = ["지각", "조퇴", "결석", "결과"];
+  var CLS = { "지각": "k-late", "조퇴": "k-early", "결석": "k-absent", "결과": "k-skip" };
+  var DAYS = ["일", "월", "화", "수", "목", "금", "토"];
+  var DEFAULT_COUNT = 29;
+
+  var D = null;          // { v, roster:[{no,name}], days:{ "YYYY-MM-DD": { "번호": { m:{ "0":"지각" }, memo:"" } } } }
+  var sha = null;
+  var day = today();
+  var mode = "지각";
+  var dirtyDays = {}, dirtyRoster = false, timer = null, saving = false, again = false;
+  var statusEl = null;
+
+  /* ---------- 작은 도구 ---------- */
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = text;
+    return n;
+  }
+  function button(label, cls, fn) {
+    var b = el("button", cls, label);
+    b.type = "button";
+    if (fn) b.addEventListener("click", fn);
+    return b;
+  }
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function iso(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function today() { return iso(new Date()); }
+  function parse(s) { var p = s.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]); }
+  function shift(s, n) { var d = parse(s); d.setDate(d.getDate() + n); return iso(d); }
+  function label(s) { var d = parse(s); return (d.getMonth() + 1) + "월 " + d.getDate() + "일 (" + DAYS[d.getDay()] + ")"; }
+  function shortLabel(s) { var d = parse(s); return (d.getMonth() + 1) + "/" + d.getDate() + "(" + DAYS[d.getDay()] + ")"; }
+  function canEdit() { return !!(window.EZSPACE && window.EZSPACE.canEdit()); }
+
+  function blank() {
+    var roster = [];
+    for (var i = 1; i <= DEFAULT_COUNT; i++) roster.push({ no: i, name: "" });
+    return { v: 1, roster: roster, days: {} };
+  }
+  function normalize(d) {
+    var out = blank();
+    if (d && Array.isArray(d.roster) && d.roster.length) {
+      out.roster = d.roster.map(function (r) { return { no: Number(r.no) || 0, name: String(r.name || "") }; })
+        .filter(function (r) { return r.no > 0; });
+    }
+    if (d && d.days && typeof d.days === "object") out.days = d.days;
+    return out;
+  }
+  function rec(date, no, make) {
+    var dd = D.days[date];
+    if (!dd) { if (!make) return null; dd = D.days[date] = {}; }
+    var r = dd[no];
+    if (!r) { if (!make) return null; r = dd[no] = { m: {}, memo: "" }; }
+    if (!r.m) r.m = {};
+    return r;
+  }
+  // 빈 기록은 지워서 파일을 가볍게 둡니다.
+  function tidy(date) {
+    var dd = D.days[date];
+    if (!dd) return;
+    Object.keys(dd).forEach(function (no) {
+      var r = dd[no];
+      if (!Object.keys(r.m || {}).length && !String(r.memo || "").trim()) delete dd[no];
+    });
+    if (!Object.keys(dd).length) delete D.days[date];
+  }
+  function kindsOf(r) {
+    var seen = {};
+    Object.keys((r && r.m) || {}).forEach(function (p) { seen[r.m[p]] = (seen[r.m[p]] || 0) + 1; });
+    return seen;
+  }
+  function nameOf(no) {
+    for (var i = 0; i < D.roster.length; i++) if (D.roster[i].no === Number(no)) return D.roster[i].name;
+    return "";
+  }
+  function who(no) { var n = nameOf(no); return no + "번" + (n ? " " + n : ""); }
+
+  /* ---------- 칸 누르기 ---------- */
+  function apply(no, p) {
+    if (!canEdit()) return;
+    var r = rec(day, no, true);
+    var cur = r.m[p];
+    function clearKind(k) { Object.keys(r.m).forEach(function (q) { if (r.m[q] === k) delete r.m[q]; }); }
+    if (mode === "지우기" || cur === mode) {
+      if (cur === "결석" || cur === "조퇴") clearKind(cur); else delete r.m[p];
+    } else if (mode === "결석") {
+      r.m = {};
+      for (var i = 0; i < PERIODS.length; i++) r.m[i] = "결석";
+    } else {
+      clearKind("결석");
+      if (mode === "조퇴") {
+        clearKind("조퇴");
+        for (var j = p; j < PERIODS.length; j++) r.m[j] = "조퇴";
+      } else r.m[p] = mode;
+    }
+    tidy(day);
+    changed(day, no);
+    render();
+  }
+  function setMemo(no, text) {
+    if (!canEdit()) return;
+    rec(day, no, true).memo = text;
+    tidy(day);
+    changed(day, no);
+    paintSummary();
+  }
+
+  /* ---------- 저장 (바뀌고 잠시 뒤 저절로) ---------- */
+  function changed(date, no) {
+    if (date) { dirtyDays[date] = dirtyDays[date] || {}; dirtyDays[date][no] = 1; }
+    status("저장 전", "");
+    clearTimeout(timer);
+    timer = setTimeout(save, 900);
+  }
+  async function save() {
+    if (saving) { again = true; return; }
+    if (!Object.keys(dirtyDays).length && !dirtyRoster) return;
+    saving = true;
+    var days = dirtyDays, roster = dirtyRoster;
+    dirtyDays = {}; dirtyRoster = false;
+    status("저장하는 중…", "");
+    try {
+      try { sha = await window.EZSPACE.writeSealed(PATH, D, sha); }
+      catch (e) {
+        if (!e || e.message !== "conflict") throw e;
+        // 다른 기기에서 먼저 저장했다면: 그쪽 내용을 받아 오고, 여기서 바꾼 날짜만 덮어씁니다.
+        var remote = await window.EZSPACE.readSealed(PATH);
+        var merged = normalize(remote && remote.data);
+        Object.keys(days).forEach(function (k) {
+          Object.keys(days[k]).forEach(function (no) {
+            var mine = D.days[k] && D.days[k][no];
+            if (mine) { merged.days[k] = merged.days[k] || {}; merged.days[k][no] = mine; }
+            else if (merged.days[k]) delete merged.days[k][no];
+          });
+          if (merged.days[k] && !Object.keys(merged.days[k]).length) delete merged.days[k];
+        });
+        if (roster) merged.roster = D.roster;
+        D = merged;
+        sha = await window.EZSPACE.writeSealed(PATH, D, remote && remote.sha);
+        render();
+      }
+      var t = new Date();
+      status("저장됨 " + pad(t.getHours()) + ":" + pad(t.getMinutes()), "ok");
+    } catch (e) {
+      Object.keys(days).forEach(function (k) { dirtyDays[k] = dirtyDays[k] || {}; Object.keys(days[k]).forEach(function (no) { dirtyDays[k][no] = 1; }); });
+      if (roster) dirtyRoster = true;
+      status(e && e.message === "token" ? "저장 권한이 없어요. 다시 로그인해 주세요." : "저장하지 못했어요. 인터넷을 확인해 주세요.", "error", true);
+    } finally {
+      saving = false;
+      if (again) { again = false; save(); }
+    }
+  }
+  function status(text, kind, retry) {
+    if (!statusEl) return;
+    statusEl.textContent = text;
+    statusEl.className = "att-status" + (kind ? " " + kind : "");
+    if (retry) statusEl.appendChild(button("다시 저장", "att-retry", function () { save(); }));
+  }
+  window.addEventListener("beforeunload", function (e) {
+    if (Object.keys(dirtyDays).length || dirtyRoster || saving) { e.preventDefault(); e.returnValue = ""; }
+  });
+
+  /* ---------- 화면 ---------- */
+  var sumEl = null, monthEl = null, tableWrap = null;
+
+  function render() {
+    if (!D) return;
+    var keepFocus = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.key : null;
+    box.textContent = "";
+    box.hidden = false;
+
+    var head = el("div", "att-head");
+    var h = el("h2", null, "출결 체크");
+    head.appendChild(h);
+    statusEl = el("span", "att-status", canEdit() ? "" : "보기 전용 (토큰을 넣으면 체크할 수 있어요)");
+    head.appendChild(statusEl);
+    box.appendChild(head);
+
+    // 날짜 고르기
+    var bar = el("div", "att-date");
+    bar.appendChild(button("‹", "att-nav", function () { day = shift(day, -1); render(); })).setAttribute("aria-label", "전날");
+    var pick = el("input", "att-pick");
+    pick.type = "date"; pick.value = day; pick.setAttribute("aria-label", "날짜");
+    pick.addEventListener("change", function () { if (pick.value) { day = pick.value; render(); } });
+    bar.appendChild(pick);
+    bar.appendChild(button("›", "att-nav", function () { day = shift(day, 1); render(); })).setAttribute("aria-label", "다음날");
+    bar.appendChild(el("strong", "att-day", label(day)));
+    if (day !== today()) bar.appendChild(button("오늘로", "btn ghost small", function () { day = today(); render(); }));
+    box.appendChild(bar);
+
+    // 표시할 종류 고르기
+    if (canEdit()) {
+      var tools = el("div", "att-tools");
+      tools.setAttribute("role", "radiogroup");
+      tools.setAttribute("aria-label", "표시할 종류");
+      KINDS.concat(["지우기"]).forEach(function (k) {
+        var b = button(k, "att-mode " + (CLS[k] || "k-erase"), function () { mode = k; render(); });
+        b.setAttribute("role", "radio");
+        b.setAttribute("aria-checked", String(mode === k));
+        tools.appendChild(b);
+      });
+      tools.appendChild(el("span", "att-hint", "종류를 고르고 칸을 누르세요. 결석은 하루 전체, 조퇴는 누른 교시부터 7교시까지 칠해져요. 같은 칸을 한 번 더 누르면 지워져요."));
+      box.appendChild(tools);
+    }
+
+    sumEl = el("div", "att-sum");
+    box.appendChild(sumEl);
+
+    // 번호 × 교시 표
+    tableWrap = el("div", "att-scroll");
+    var t = el("table", "att-table");
+    var thead = el("thead"), tr = el("tr");
+    tr.appendChild(el("th", "att-no", "번호"));
+    tr.appendChild(el("th", "att-name", "이름"));
+    PERIODS.forEach(function (p) { tr.appendChild(el("th", null, p)); });
+    tr.appendChild(el("th", "att-memo", "메모"));
+    thead.appendChild(tr); t.appendChild(thead);
+    var tb = el("tbody");
+    D.roster.forEach(function (s) {
+      var r = rec(day, s.no, false);
+      var row = el("tr");
+      if (r && Object.keys(r.m).length) row.className = "marked";
+      row.appendChild(el("th", "att-no", String(s.no)));
+      row.appendChild(el("td", "att-name", s.name));
+      PERIODS.forEach(function (p, i) {
+        var k = r && r.m[i];
+        var td = el("td");
+        var b = button(k || "", "att-cell" + (k ? " " + CLS[k] : ""), function () { apply(s.no, i); });
+        b.dataset.key = s.no + "-" + i;
+        b.setAttribute("aria-label", s.no + "번 " + p + ": " + (k || "출석"));
+        if (!canEdit()) b.disabled = true;
+        td.appendChild(b);
+        row.appendChild(td);
+      });
+      var mt = el("td", "att-memo");
+      var memo = el("input", "att-memo-in");
+      memo.type = "text"; memo.value = (r && r.memo) || ""; memo.placeholder = canEdit() ? "사유" : "";
+      memo.dataset.key = s.no + "-memo";
+      memo.setAttribute("aria-label", s.no + "번 메모");
+      memo.disabled = !canEdit();
+      memo.addEventListener("input", function () { setMemo(s.no, memo.value); });
+      mt.appendChild(memo);
+      row.appendChild(mt);
+      tb.appendChild(row);
+    });
+    t.appendChild(tb);
+    tableWrap.appendChild(t);
+    box.appendChild(tableWrap);
+
+    monthEl = el("div", "att-month");
+    box.appendChild(monthEl);
+    if (canEdit()) box.appendChild(rosterEditor());
+    paintSummary();
+
+    if (keepFocus) {
+      var again = box.querySelector('[data-key="' + keepFocus + '"]');
+      if (again) again.focus({ preventScroll: true });
+    }
+  }
+
+  // 그날 요약 + 이달 합계
+  function paintSummary() {
+    if (!sumEl) return;
+    var dd = D.days[day] || {};
+    var groups = { "지각": [], "조퇴": [], "결석": [], "결과": [] };
+    Object.keys(dd).sort(function (a, b) { return a - b; }).forEach(function (no) {
+      var k = kindsOf(dd[no]);
+      KINDS.forEach(function (kind) {
+        if (!k[kind]) return;
+        var extra = "";
+        if (kind === "결과" || kind === "지각") {
+          extra = Object.keys(dd[no].m).filter(function (q) { return dd[no].m[q] === kind; })
+            .map(function (q) { return PERIODS[q]; }).join("·");
+        } else if (kind === "조퇴") {
+          var first = Math.min.apply(null, Object.keys(dd[no].m).filter(function (q) { return dd[no].m[q] === "조퇴"; }).map(Number));
+          extra = PERIODS[first] + "부터";
+        }
+        groups[kind].push(who(no) + (extra ? " (" + extra + ")" : ""));
+      });
+    });
+    sumEl.textContent = "";
+    var total = 0;
+    KINDS.forEach(function (kind) {
+      total += groups[kind].length;
+      var line = el("div", "att-sum-line");
+      line.appendChild(el("span", "att-tag " + CLS[kind], kind + " " + groups[kind].length));
+      line.appendChild(el("span", "att-sum-who", groups[kind].join(", ") || "없음"));
+      sumEl.appendChild(line);
+    });
+    if (!total) sumEl.insertBefore(el("p", "att-allok", "이날은 모두 출석이에요."), sumEl.firstChild);
+    paintMonth();
+  }
+
+  function paintMonth() {
+    if (!monthEl) return;
+    var ym = day.slice(0, 7);
+    var d0 = parse(day);
+    monthEl.textContent = "";
+    monthEl.appendChild(el("h3", null, (d0.getMonth() + 1) + "월 출결 모아 보기"));
+    var dates = Object.keys(D.days).filter(function (k) { return k.slice(0, 7) === ym; }).sort();
+    if (!dates.length) { monthEl.appendChild(el("p", "att-muted", "이달에는 아직 기록이 없어요.")); return; }
+
+    var chips = el("div", "att-chips");
+    dates.forEach(function (k) {
+      var c = button(shortLabel(k), "att-chip" + (k === day ? " on" : ""), function () { day = k; render(); window.scrollTo({ top: box.offsetTop - 80 }); });
+      c.title = Object.keys(D.days[k]).length + "명 기록";
+      chips.appendChild(c);
+    });
+    monthEl.appendChild(el("p", "att-muted", "기록이 있는 날 (누르면 그날로 가요)"));
+    monthEl.appendChild(chips);
+
+    var per = {};
+    dates.forEach(function (k) {
+      Object.keys(D.days[k]).forEach(function (no) {
+        var kk = kindsOf(D.days[k][no]);
+        KINDS.forEach(function (kind) {
+          if (!kk[kind]) return;
+          per[no] = per[no] || { "지각": [], "조퇴": [], "결석": [], "결과": [] };
+          per[no][kind].push(shortLabel(k).replace(/\(.\)/, ""));
+        });
+      });
+    });
+    var nos = Object.keys(per).sort(function (a, b) { return a - b; });
+    if (!nos.length) return;
+    var wrap = el("div", "att-scroll");
+    var t = el("table", "att-table att-total");
+    var hr = el("tr");
+    ["번호", "이름"].concat(KINDS).forEach(function (x) { hr.appendChild(el("th", null, x)); });
+    var th = el("thead"); th.appendChild(hr); t.appendChild(th);
+    var tb = el("tbody");
+    nos.forEach(function (no) {
+      var r = el("tr");
+      r.appendChild(el("th", "att-no", no));
+      r.appendChild(el("td", "att-name", nameOf(no)));
+      KINDS.forEach(function (kind) {
+        var list = per[no][kind];
+        var td = el("td", "att-count");
+        if (list.length) {
+          td.appendChild(el("strong", null, list.length + "일"));
+          td.appendChild(el("span", "att-dates", list.join(", ")));
+        }
+        r.appendChild(td);
+      });
+      tb.appendChild(r);
+    });
+    t.appendChild(tb);
+    wrap.appendChild(t);
+    monthEl.appendChild(wrap);
+  }
+
+  // 번호·이름 명단 고치기
+  function rosterEditor() {
+    var d = el("details", "att-roster");
+    d.appendChild(el("summary", null, "명단 고치기 (번호와 이름)"));
+    var help = el("p", "att-muted", "한 줄에 한 명씩 '번호 이름'으로 적어요. 예) 1 홍길동. 한글이나 엑셀 명렬표를 그대로 붙여 넣어도 돼요.");
+    var ta = el("textarea", "att-roster-in");
+    ta.rows = 10;
+    ta.value = D.roster.map(function (r) { return r.no + " " + r.name; }).join("\n");
+    var msg = el("span", "att-muted");
+    var ok = button("명단 저장", "btn", function () {
+      var list = [], seen = {};
+      ta.value.split(/\r?\n/).forEach(function (line) {
+        var m = line.trim().match(/^(\d{1,3})(?:\s*[.)번]?\s*|\t+)(.*)$/);
+        if (!m) return;
+        var no = Number(m[1]);
+        if (!no || seen[no]) return;
+        seen[no] = 1;
+        list.push({ no: no, name: m[2].split("\t")[0].trim() });
+      });
+      if (!list.length) { msg.textContent = "번호로 시작하는 줄이 없어요."; return; }
+      list.sort(function (a, b) { return a.no - b.no; });
+      D.roster = list; dirtyRoster = true;
+      changed(null);
+      render();
+    });
+    var row = el("div", "att-roster-act");
+    row.appendChild(ok); row.appendChild(msg);
+    d.appendChild(help); d.appendChild(ta); d.appendChild(row);
+    return d;
+  }
+
+  /* ---------- 열고 닫기 ---------- */
+  async function open() {
+    if (!window.EZSPACE || !window.EZSPACE.opened()) return;
+    box.hidden = false;
+    box.textContent = "";
+    box.appendChild(el("p", "att-muted", "출결을 불러오는 중입니다…"));
+    try {
+      var f = await window.EZSPACE.readSealed(PATH);
+      sha = f ? f.sha : null;
+      D = normalize(f && f.data);
+      render();
+    } catch (e) {
+      box.textContent = "";
+      box.appendChild(el("p", "att-muted", "출결을 불러오지 못했어요. 새로고침해 주세요."));
+    }
+  }
+  document.addEventListener("ezspace:open", open);
+  document.addEventListener("ezspace:lock", function () {
+    D = null; sha = null; dirtyDays = {}; dirtyRoster = false; clearTimeout(timer);
+    box.textContent = ""; box.hidden = true;
+  });
+})();
