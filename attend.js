@@ -82,7 +82,7 @@
     for (var i = 0; i < D.roster.length; i++) if (D.roster[i].no === Number(no)) return D.roster[i].name;
     return "";
   }
-  function who(no) { var n = nameOf(no); return no + "번" + (n ? " " + n : ""); }
+  function who(no) { return no + "번"; }
 
   /* ---------- 칸 누르기 ---------- */
   function apply(no, p) {
@@ -220,7 +220,6 @@
     var t = el("table", "att-table");
     var thead = el("thead"), tr = el("tr");
     tr.appendChild(el("th", "att-no", "번호"));
-    tr.appendChild(el("th", "att-name", "이름"));
     PERIODS.forEach(function (p) { tr.appendChild(el("th", null, p)); });
     tr.appendChild(el("th", "att-memo", "메모"));
     thead.appendChild(tr); t.appendChild(thead);
@@ -230,7 +229,6 @@
       var row = el("tr");
       if (r && Object.keys(r.m).length) row.className = "marked";
       row.appendChild(el("th", "att-no", String(s.no)));
-      row.appendChild(el("td", "att-name", s.name));
       PERIODS.forEach(function (p, i) {
         var k = r && r.m[i];
         var td = el("td");
@@ -258,7 +256,7 @@
 
     monthEl = el("div", "att-month");
     box.appendChild(monthEl);
-    if (canEdit()) box.appendChild(rosterEditor());
+    if (canEdit()) box.appendChild(countEditor());
     paintSummary();
 
     if (keepFocus) {
@@ -334,13 +332,12 @@
     var wrap = el("div", "att-scroll");
     var t = el("table", "att-table att-total");
     var hr = el("tr");
-    ["번호", "이름"].concat(KINDS).forEach(function (x) { hr.appendChild(el("th", null, x)); });
+    ["번호"].concat(KINDS).forEach(function (x) { hr.appendChild(el("th", null, x)); });
     var th = el("thead"); th.appendChild(hr); t.appendChild(th);
     var tb = el("tbody");
     nos.forEach(function (no) {
       var r = el("tr");
       r.appendChild(el("th", "att-no", no));
-      r.appendChild(el("td", "att-name", nameOf(no)));
       KINDS.forEach(function (kind) {
         var list = per[no][kind];
         var td = el("td", "att-count");
@@ -357,34 +354,24 @@
     monthEl.appendChild(wrap);
   }
 
-  // 번호·이름 명단 고치기
-  function rosterEditor() {
-    var d = el("details", "att-roster");
-    d.appendChild(el("summary", null, "명단 고치기 (번호와 이름)"));
-    var help = el("p", "att-muted", "한 줄에 한 명씩 '번호 이름'으로 적어요. 예) 1 홍길동. 한글이나 엑셀 명렬표를 그대로 붙여 넣어도 돼요.");
-    var ta = el("textarea", "att-roster-in");
-    ta.rows = 10;
-    ta.value = D.roster.map(function (r) { return r.no + " " + r.name; }).join("\n");
-    var msg = el("span", "att-muted");
-    var ok = button("명단 저장", "btn", function () {
-      var list = [], seen = {};
-      ta.value.split(/\r?\n/).forEach(function (line) {
-        var m = line.trim().match(/^(\d{1,3})(?:\s*[.)번]?\s*|\t+)(.*)$/);
-        if (!m) return;
-        var no = Number(m[1]);
-        if (!no || seen[no]) return;
-        seen[no] = 1;
-        list.push({ no: no, name: m[2].split("\t")[0].trim() });
-      });
-      if (!list.length) { msg.textContent = "번호로 시작하는 줄이 없어요."; return; }
-      list.sort(function (a, b) { return a.no - b.no; });
+  // 학생 수 바꾸기 (번호만 씁니다)
+  function countEditor() {
+    var d = el("div", "att-count-set");
+    d.appendChild(el("span", "att-muted", "학생 수"));
+    var n = el("input", "att-pick");
+    n.type = "number"; n.min = "1"; n.max = "60"; n.value = String(D.roster.length);
+    n.setAttribute("aria-label", "학생 수");
+    n.style.width = "80px";
+    var ok = button("바꾸기", "btn ghost small", function () {
+      var c = Math.max(1, Math.min(60, parseInt(n.value, 10) || 0));
+      if (c === D.roster.length) return;
+      var list = [];
+      for (var i = 1; i <= c; i++) list.push({ no: i, name: "" });
       D.roster = list; dirtyRoster = true;
       changed(null);
       render();
     });
-    var row = el("div", "att-roster-act");
-    row.appendChild(ok); row.appendChild(msg);
-    d.appendChild(help); d.appendChild(ta); d.appendChild(row);
+    d.appendChild(n); d.appendChild(el("span", "att-muted", "명")); d.appendChild(ok);
     return d;
   }
 
