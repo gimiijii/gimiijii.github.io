@@ -452,3 +452,10 @@ footer.foot { max-width: 1120px; margin: 0 auto; padding: 0 20px 40px; color: va
 .folder.some-full { height: auto; min-height: 300px; }
 .folder.some-full .folder-body { overflow: visible; }
 .folder.compact .more-dots { display: none; }
+
+/* menu in two rows: open categories on top, locked ones underneath (the second row appears after login) */
+.menu-break { flex: 0 0 100%; height: 0; }
+@media (max-width: 560px) {
+  .menu { display: block; white-space: nowrap; }
+  .menu-break { display: block; }
+}
