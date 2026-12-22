@@ -1,11 +1,11 @@
 /* Layout idea: a quiet top bar with the five categories, one reading column below.
    White space and a sunny lemon accent do the work; no decoration. */
 :root {
-  --bg: #fffdf2;
+  --bg: #fffefa;
   --surface: #ffffff;
   --ink: #26210f;
   --muted: #6c6550;
-  --line: #f0e7c4;
+  --line: #ece6d2;
   --accent: #8f6400;        /* text and focus: deep honey, readable on white */
   --accent-line: #f2c200;   /* borders */
   --accent-soft: #fff4b8;   /* lemon wash */
@@ -459,3 +459,41 @@ footer.foot { max-width: 1120px; margin: 0 auto; padding: 0 20px 40px; color: va
   .menu { display: block; white-space: nowrap; }
   .menu-break { display: block; }
 }
+
+/* roomy layout.
+   Hearts stay on the site name, the home cards and the menu item you are on; yellow fills only buttons and that item. */
+.menu a:not([aria-current="page"])::before { opacity: 0; }
+.menu a:hover::before { opacity: 1; }
+.menu-break:has(+ a.locked) { display: none; }
+.wrap, .wrap.mid { max-width: 1560px; gap: 36px; }
+.detail-item, .detail-list { max-width: 1080px; }
+.cats a { padding: 24px; }
+.folder { padding: 22px 22px 14px; }
+.folders, .cats { gap: 20px; }
+
+/* wide screens: categories stand in a column on the left, the page takes the rest */
+@media (min-width: 1024px) {
+  body { padding-left: 248px; }
+  .top { position: fixed; inset: 0 auto 0 0; width: 248px; border-bottom: 0; border-right: 1px solid var(--line); }
+  .top-inner { display: flex; flex-direction: column; align-items: stretch; gap: 20px; height: 100%; max-width: none; margin: 0; padding: 26px 16px 20px; }
+  .brand { align-self: flex-start; margin: 0; padding: 4px 6px; font-size: 1.05rem; }
+  .menu { display: flex; flex-direction: column; flex-wrap: nowrap; flex: 1; min-height: 0; gap: 2px; margin: 0; overflow: hidden auto; }
+  .menu a { font-size: 0.95rem; padding: 7px 10px; gap: 8px; }
+  .menu a:hover { background: var(--accent-soft); }
+  .menu-break { flex: none; height: 1px; margin: 10px; background: var(--line); }
+  .lock-btn { margin: 0; align-self: stretch; justify-content: center; border-radius: 10px; padding: 10px; }
+  .wrap, .wrap.mid { margin: 0 auto; padding: 56px 48px 96px; }
+  .wrap.narrow { max-width: 740px; margin: 0; }
+  .head h1 { font-size: 2.1rem; }
+  footer.foot { max-width: 1560px; padding: 0 48px 40px; }
+  .folders, .cats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1200px) { .folders, .cats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1600px) { .folders, .cats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 1024px) and (max-height: 740px) {
+  .top-inner { gap: 12px; padding: 16px 16px 14px; }
+  .menu a { padding: 5px 10px; font-size: 0.92rem; }
+  .menu-break { margin: 6px 10px; }
+}
+
+.head, .cats { word-break: keep-all; }
