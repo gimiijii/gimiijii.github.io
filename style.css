@@ -594,3 +594,10 @@ footer.foot { max-width: 1120px; margin: 0 auto; padding: 0 20px 40px; color: va
 .att-table:not(.att-total) td, .att-table:not(.att-total) tbody th { height: 22px; padding-top: 0; padding-bottom: 0; }
 .att-cell, .att-memo-in { height: 20px; }
 .attend > .att-scroll { max-width: 1000px; }
+/* 체크 칸 폭을 좁게: 칸마다 고정 폭, 표는 내용만큼만 */
+.attend > .att-scroll { display: inline-block; max-width: 100%; align-self: flex-start; }
+.att-table:not(.att-total) { width: auto; table-layout: fixed; }
+.att-table:not(.att-total) thead th:not(.att-no):not(.att-memo) { width: 50px; }
+.att-table:not(.att-total) .att-memo { width: 200px; min-width: 0; }
+.att-cell { min-width: 0; width: 46px; margin: 0 auto; }
+@media (max-width: 560px) { .att-table:not(.att-total) thead th:not(.att-no):not(.att-memo) { width: 42px; } .att-cell { width: 38px; } .att-table:not(.att-total) .att-memo { width: 140px; } }
