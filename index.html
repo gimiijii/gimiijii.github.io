@@ -9,13 +9,15 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
-<link rel="stylesheet" href="style.css?v=1223082119">
+<link rel="stylesheet" href="style.css?v=1223082803">
 </head>
 <body>
 <header class="top">
   <div class="top-inner">
     <a class="brand" href="index.html">이지쌤의 이지한 과학</a>
     <nav class="menu" aria-label="카테고리">
+        <a href="notice.html" class="locked" data-locked>학급 안내</a>
+        <span class="menu-break menu-top" aria-hidden="true"></span>
         <a href="stem.html">서원중 이공계 진로체험</a>
         <a href="class.html">우리반</a>
         <a href="games.html">학습게임</a>
@@ -29,7 +31,6 @@
         <a href="research.html" class="locked" data-locked>연구 아카이브</a>
         <a href="sidejob.html" class="locked" data-locked>이지의 부업</a>
         <a href="settle.html" class="locked" data-locked>정산서</a>
-        <a href="notice.html" class="locked" data-locked>학급 안내</a>
     </nav>
     <button class="lock-btn" id="site-lock" type="button" hidden></button>
   </div>
@@ -46,18 +47,18 @@
     <li><a href="worksheets.html"><strong>내용 정리 학습지</strong><span>배운 내용을 정리하는 학습지를 모아 둡니다.</span><span class="go">들어가기</span></a></li>
     <li><a href="simulations.html"><strong>학습 시뮬레이션</strong><span>직접 조작하며 원리를 확인하는 시뮬레이션입니다.</span><span class="go">들어가기</span></a></li>
     <li><a href="submit.html"><strong>과제제출</strong><span>학번을 입력하고 과제 파일을 제출합니다.</span><span class="go">들어가기</span></a></li>
+    <li><a href="notice.html" class="locked" data-locked><strong>학급 안내</strong><span>학급 안내를 모아 두는 잠긴 공간입니다.</span><span class="go">로그인 후 열립니다</span></a></li>
     <li><a href="assess.html" class="locked" data-locked><strong>평가</strong><span>평가 자료를 모아 두는 잠긴 공간입니다.</span><span class="go">로그인 후 열립니다</span></a></li>
     <li><a href="docs.html" class="locked" data-locked><strong>학교 문서</strong><span>비밀번호를 입력해야 열리는 문서 모음입니다.</span><span class="go">로그인 후 열립니다</span></a></li>
     <li><a href="archive.html" class="locked" data-locked><strong>이지쌤의 아카이브</strong><span>자료와 기록을 모아 두는 잠긴 공간입니다.</span><span class="go">로그인 후 열립니다</span></a></li>
     <li><a href="research.html" class="locked" data-locked><strong>연구 아카이브</strong><span>수업 연구 자료를 모아 두는 잠긴 공간입니다.</span><span class="go">로그인 후 열립니다</span></a></li>
     <li><a href="sidejob.html" class="locked" data-locked><strong>이지의 부업</strong><span>부업 자료를 모아 두는 잠긴 공간입니다.</span><span class="go">로그인 후 열립니다</span></a></li>
     <li><a href="settle.html" class="locked" data-locked><strong>정산서</strong><span>정산서를 모아 두는 잠긴 공간입니다.</span><span class="go">로그인 후 열립니다</span></a></li>
-    <li><a href="notice.html" class="locked" data-locked><strong>학급 안내</strong><span>학급 안내를 모아 두는 잠긴 공간입니다.</span><span class="go">로그인 후 열립니다</span></a></li>
   </ul>
 </main>
 <footer class="foot">© 이지쌤의 이지한 과학</footer>
-<script src="config.js?v=1223082119"></script>
-<script src="space.js?v=1223082119"></script>
+<script src="config.js?v=1223082803"></script>
+<script src="space.js?v=1223082803"></script>
 <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});</script>
 </body>
 </html>

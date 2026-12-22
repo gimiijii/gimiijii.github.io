@@ -670,3 +670,7 @@ footer.foot { max-width: 1120px; margin: 0 auto; padding: 0 20px 40px; color: va
 .att-todo-btn.save { color: var(--on-sun); background: var(--sun); border-color: var(--sun); font-weight: 600; }
 .att-todo li.editing { background: var(--accent-soft); }
 .att-notes li.editing input.att-todo-text { border-color: var(--accent-line); background: var(--surface); }
+
+/* 맨 위 학급 안내 아래의 구분선: 로그인 전(학급 안내가 숨을 때)에는 함께 숨깁니다. */
+.menu a.locked + .menu-break.menu-top { display: none; }
+@media (max-width: 1023px) { .menu-break.menu-top { display: none; } }
