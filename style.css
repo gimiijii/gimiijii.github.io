@@ -677,3 +677,19 @@ footer.foot { max-width: 1120px; margin: 0 auto; padding: 0 20px 40px; color: va
 
 /* 로그인 전에는 잠긴 카드 칸을 아예 빼서, 맨 앞의 학급 안내 자리가 비어 보이지 않게 합니다. */
 .cats li:has(> a.locked) { display: none; }
+
+/* 핸드폰: 칸을 좁히고 글자를 한 글자로 줄여 메모 칸까지 한 화면에 */
+.w-short { display: none; }
+@media (max-width: 600px) {
+  .w-full { display: none; }
+  .w-short { display: inline; }
+  .attend { padding: 12px 10px; }
+  .attend > .att-main > .att-scroll, .att-main > .att-scroll { display: block; width: 100%; }
+  .att-table:not(.att-total) { width: 100%; }
+  .att-table:not(.att-total) .att-no { width: 26px; }
+  .att-table:not(.att-total) thead th:not(.att-no):not(.att-memo) { width: 27px; }
+  .att-table:not(.att-total) .att-memo { width: auto; min-width: 0; }
+  .att-cell { width: 25px; font-size: 0.72rem; }
+  .att-table input.att-memo-in { font-size: 0.78rem; padding: 1px 4px; }
+}
+@media (max-width: 600px) { .att-table input.att-memo-in { border: 1px dashed var(--line); } }

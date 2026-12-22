@@ -400,7 +400,12 @@
     var t = el("table", "att-table");
     var thead = el("thead"), tr = el("tr");
     tr.appendChild(el("th", "att-no", "번호"));
-    PERIODS.forEach(function (p) { tr.appendChild(el("th", null, p)); });
+    PERIODS.forEach(function (p, i) {
+      var th = el("th");
+      th.appendChild(el("span", "w-full", p));
+      th.appendChild(el("span", "w-short", i ? String(i) : "조"));
+      tr.appendChild(th);
+    });
     tr.appendChild(el("th", "att-memo", "메모"));
     thead.appendChild(tr); t.appendChild(thead);
     var tb = el("tbody");
@@ -412,7 +417,8 @@
       PERIODS.forEach(function (p, i) {
         var k = r && r.m[i];
         var td = el("td");
-        var b = button(k || "", "att-cell" + (k ? " " + CLS[k] : ""), function () { apply(s.no, i); });
+        var b = button("", "att-cell" + (k ? " " + CLS[k] : ""), function () { apply(s.no, i); });
+        if (k) { b.appendChild(el("span", "w-full", k)); b.appendChild(el("span", "w-short", k.charAt(k === "결과" ? 1 : 0))); }
         b.dataset.key = s.no + "-" + i;
         b.setAttribute("aria-label", s.no + "번 " + p + ": " + (k || "출석"));
         if (!canEdit()) b.disabled = true;
