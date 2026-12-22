@@ -190,7 +190,8 @@
   });
 
   /* ---------- 화면 ---------- */
-  var sumEl = null, monthEl = null, tableWrap = null, notesEl = null;
+  var sumEl = null, monthEl = null, tableWrap = null, notesEl = null, monthNotesEl = null;
+  var onlyLeft = false;   // 전달사항 모아 보기: 못 끝낸 것만
 
   /* ---------- 오른쪽: 그날 전달사항 체크리스트 ---------- */
   var pickMode = null;   // 골라서 지우기 중인 날짜 (그 날이 아니면 꺼집니다)
@@ -200,6 +201,7 @@
   function notesChanged() {
     if (D.notes[day] && !D.notes[day].length) delete D.notes[day];
     changed(day, NOTES);
+    paintMonthNotes();
   }
   // 이 날 전에 전달사항이 있었던 가장 가까운 날
   function prevNotesDay() {
@@ -414,6 +416,8 @@
 
     monthEl = el("div", "att-month");
     box.appendChild(monthEl);
+    monthNotesEl = el("div", "att-month att-month-notes");
+    box.appendChild(monthNotesEl);
     if (canEdit()) box.appendChild(countEditor());
     paintSummary();
 
@@ -456,8 +460,56 @@
     paintMonth();
   }
 
+  // 한 달 동안 적은 전달사항을 날짜별로 모아 보기
+  function paintMonthNotes() {
+    if (!monthNotesEl || !D) return;
+    var ym = month || day.slice(0, 7);
+    var mo = +ym.slice(5, 7);
+    monthNotesEl.textContent = "";
+    var head = el("div", "att-month-head");
+    head.appendChild(el("h3", null, mo + "월 전달사항 모아 보기"));
+    monthNotesEl.appendChild(head);
+    var dates = Object.keys(D.notes).filter(function (k) { return k.slice(0, 7) === ym && D.notes[k].length; }).sort();
+    if (!dates.length) { monthNotesEl.appendChild(el("p", "att-muted", "이달에 적은 전달사항이 없어요.")); return; }
+    var all = 0, done = 0;
+    dates.forEach(function (k) { D.notes[k].forEach(function (x) { if (!x.t.trim()) return; all++; if (x.done) done++; }); });
+    var bar = el("div", "att-mn-bar");
+    bar.appendChild(el("span", "att-muted", dates.length + "일 · " + all + "개 중 " + done + "개 완료" + (all - done ? " · 못 끝낸 것 " + (all - done) + "개" : "")));
+    var f = button(onlyLeft ? "모두 보기" : "못 끝낸 것만 보기", "att-bulk", function () { onlyLeft = !onlyLeft; paintMonthNotes(); });
+    f.setAttribute("aria-pressed", String(onlyLeft));
+    bar.appendChild(f);
+    monthNotesEl.appendChild(bar);
+    var wrap = el("div", "att-mn-list");
+    var shown = 0;
+    dates.forEach(function (k) {
+      var items = D.notes[k].filter(function (x) { return x.t.trim() && (!onlyLeft || !x.done); });
+      if (!items.length) return;
+      shown++;
+      var card = el("div", "att-mn-day" + (k === day ? " on" : ""));
+      var top = el("div", "att-mn-top");
+      top.appendChild(button(shortLabel(k), "att-chip" + (k === day ? " on" : ""), function () {
+        day = k; render(); box.scrollIntoView({ behavior: "smooth", block: "start" });
+      }));
+      var dn = D.notes[k].filter(function (x) { return x.done; }).length;
+      top.appendChild(el("span", "att-muted", dn + " / " + D.notes[k].length));
+      card.appendChild(top);
+      var ul = el("ul", "att-mn-items");
+      items.forEach(function (x) {
+        var li = el("li", x.done ? "done" : "");
+        li.appendChild(el("span", "att-mn-mark", x.done ? "✓" : "○"));
+        li.appendChild(el("span", null, x.t));
+        ul.appendChild(li);
+      });
+      card.appendChild(ul);
+      wrap.appendChild(card);
+    });
+    if (!shown) wrap.appendChild(el("p", "att-muted", "이달에는 못 끝낸 전달사항이 없어요."));
+    monthNotesEl.appendChild(wrap);
+  }
+
   function paintMonth() {
     if (!monthEl) return;
+    paintMonthNotes();
     var ym = month || day.slice(0, 7);
     var y = +ym.slice(0, 4), mo = +ym.slice(5, 7);
     monthEl.textContent = "";
