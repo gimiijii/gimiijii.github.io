@@ -16,6 +16,7 @@
   var sha = null;
   var day = today();
   var mode = "지각";
+  var month = null;      // 변동 학생 모아 보기에서 보는 달 (null이면 고른 날짜의 달)
   var dirtyDays = {}, dirtyRoster = false, timer = null, saving = false, again = false;
   var statusEl = null;
 
@@ -83,6 +84,19 @@
     return "";
   }
   function who(no) { return no + "번"; }
+
+  // 한 학생의 하루 기록을 짧은 글로: "지각(조회), 결과(2교시·6교시)"
+  function describe(r) {
+    var parts = [];
+    KINDS.forEach(function (kind) {
+      var ps = Object.keys(r.m).filter(function (q) { return r.m[q] === kind; }).map(Number).sort(function (a, b) { return a - b; });
+      if (!ps.length) return;
+      if (kind === "결석") parts.push("결석");
+      else if (kind === "조퇴") parts.push("조퇴(" + PERIODS[ps[0]] + "부터)");
+      else parts.push(kind + "(" + ps.map(function (q) { return PERIODS[q]; }).join("·") + ")");
+    });
+    return parts.join(", ");
+  }
 
   /* ---------- 칸 누르기 ---------- */
   function apply(no, p) {
@@ -187,14 +201,15 @@
 
     // 날짜 고르기
     var bar = el("div", "att-date");
-    bar.appendChild(button("‹", "att-nav", function () { day = shift(day, -1); render(); })).setAttribute("aria-label", "전날");
+    bar.appendChild(button("‹", "att-nav", function () { day = shift(day, -1); month = null; render(); })).setAttribute("aria-label", "전날");
     var pick = el("input", "att-pick");
     pick.type = "date"; pick.value = day; pick.setAttribute("aria-label", "날짜");
-    pick.addEventListener("change", function () { if (pick.value) { day = pick.value; render(); } });
+    pick.addEventListener("change", function () { if (pick.value) { day = pick.value; month = null; render(); } });
     bar.appendChild(pick);
-    bar.appendChild(button("›", "att-nav", function () { day = shift(day, 1); render(); })).setAttribute("aria-label", "다음날");
+    bar.appendChild(button("›", "att-nav", function () { day = shift(day, 1); month = null; render(); })).setAttribute("aria-label", "다음날");
     bar.appendChild(el("strong", "att-day", label(day)));
-    if (day !== today()) bar.appendChild(button("오늘로", "btn ghost small", function () { day = today(); render(); }));
+    if (day !== today()) bar.appendChild(button("오늘로", "btn ghost small", function () { day = today(); month = null; render(); }));
+    bar.appendChild(button("이달 변동 학생 보기", "btn ghost small att-jump", function () { monthEl.scrollIntoView({ behavior: "smooth", block: "start" }); }));
     box.appendChild(bar);
 
     // 표시할 종류 고르기
@@ -300,53 +315,61 @@
 
   function paintMonth() {
     if (!monthEl) return;
-    var ym = day.slice(0, 7);
-    var d0 = parse(day);
+    var ym = month || day.slice(0, 7);
+    var y = +ym.slice(0, 4), mo = +ym.slice(5, 7);
     monthEl.textContent = "";
-    monthEl.appendChild(el("h3", null, (d0.getMonth() + 1) + "월 출결 모아 보기"));
+    var head = el("div", "att-month-head");
+    head.appendChild(button("‹", "att-nav", function () { month = iso(new Date(y, mo - 2, 1)).slice(0, 7); paintMonth(); })).setAttribute("aria-label", "지난달");
+    var h3 = el("h3", null, y + "년 " + mo + "월 출결 변동 학생");
+    head.appendChild(h3);
+    head.appendChild(button("›", "att-nav", function () { month = iso(new Date(y, mo, 1)).slice(0, 7); paintMonth(); })).setAttribute("aria-label", "다음달");
+    monthEl.appendChild(head);
+
     var dates = Object.keys(D.days).filter(function (k) { return k.slice(0, 7) === ym; }).sort();
-    if (!dates.length) { monthEl.appendChild(el("p", "att-muted", "이달에는 아직 기록이 없어요.")); return; }
-
-    var chips = el("div", "att-chips");
-    dates.forEach(function (k) {
-      var c = button(shortLabel(k), "att-chip" + (k === day ? " on" : ""), function () { day = k; render(); window.scrollTo({ top: box.offsetTop - 80 }); });
-      c.title = Object.keys(D.days[k]).length + "명 기록";
-      chips.appendChild(c);
-    });
-    monthEl.appendChild(el("p", "att-muted", "기록이 있는 날 (누르면 그날로 가요)"));
-    monthEl.appendChild(chips);
-
     var per = {};
     dates.forEach(function (k) {
       Object.keys(D.days[k]).forEach(function (no) {
-        var kk = kindsOf(D.days[k][no]);
-        KINDS.forEach(function (kind) {
-          if (!kk[kind]) return;
-          per[no] = per[no] || { "지각": [], "조퇴": [], "결석": [], "결과": [] };
-          per[no][kind].push(shortLabel(k).replace(/\(.\)/, ""));
-        });
+        var r = D.days[k][no];
+        if (!Object.keys(r.m || {}).length) return;   // 메모만 있는 날은 변동이 아닙니다.
+        per[no] = per[no] || { list: [], n: { "지각": 0, "조퇴": 0, "결석": 0, "결과": 0 } };
+        var kk = kindsOf(r);
+        KINDS.forEach(function (kind) { if (kk[kind]) per[no].n[kind] += 1; });
+        per[no].list.push({ date: k, text: describe(r), memo: String(r.memo || "").trim() });
       });
     });
     var nos = Object.keys(per).sort(function (a, b) { return a - b; });
-    if (!nos.length) return;
+    if (!nos.length) { monthEl.appendChild(el("p", "att-muted", "이달에는 출결 변동이 있는 학생이 없어요.")); return; }
+    var tot = { "지각": 0, "조퇴": 0, "결석": 0, "결과": 0 };
+    nos.forEach(function (no) { KINDS.forEach(function (k) { tot[k] += per[no].n[k]; }); });
+    var info = el("p", "att-muted", "변동 있는 학생 " + nos.length + "명 · " + KINDS.map(function (k) { return k + " " + tot[k] + "건"; }).join(" · ") + " (날짜를 누르면 그날 표로 가요)");
+    monthEl.appendChild(info);
+
     var wrap = el("div", "att-scroll");
     var t = el("table", "att-table att-total");
     var hr = el("tr");
-    ["번호"].concat(KINDS).forEach(function (x) { hr.appendChild(el("th", null, x)); });
+    ["번호"].concat(KINDS).concat(["날짜별 내용"]).forEach(function (x) { hr.appendChild(el("th", null, x)); });
     var th = el("thead"); th.appendChild(hr); t.appendChild(th);
     var tb = el("tbody");
     nos.forEach(function (no) {
       var r = el("tr");
       r.appendChild(el("th", "att-no", no));
       KINDS.forEach(function (kind) {
-        var list = per[no][kind];
+        var c = per[no].n[kind];
         var td = el("td", "att-count");
-        if (list.length) {
-          td.appendChild(el("strong", null, list.length + "일"));
-          td.appendChild(el("span", "att-dates", list.join(", ")));
-        }
+        if (c) td.appendChild(el("span", "att-tag " + CLS[kind], c + "일"));
         r.appendChild(td);
       });
+      var det = el("td", "att-detail");
+      per[no].list.forEach(function (x) {
+        var line = el("div", "att-detail-line");
+        line.appendChild(button(shortLabel(x.date), "att-chip" + (x.date === day ? " on" : ""), function () {
+          day = x.date; render(); box.scrollIntoView({ behavior: "smooth", block: "start" });
+        }));
+        line.appendChild(el("span", null, x.text));
+        if (x.memo) line.appendChild(el("span", "att-dates", "· " + x.memo));
+        det.appendChild(line);
+      });
+      r.appendChild(det);
       tb.appendChild(r);
     });
     t.appendChild(tb);
