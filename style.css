@@ -693,3 +693,8 @@ footer.foot { max-width: 1120px; margin: 0 auto; padding: 0 20px 40px; color: va
   .att-table input.att-memo-in { font-size: 0.78rem; padding: 1px 4px; }
 }
 @media (max-width: 600px) { .att-table input.att-memo-in { border: 1px dashed var(--line); } }
+
+/* 전달사항을 출결 체크 위에: 표 위쪽에 넓게 */
+.att-date .att-status { margin-left: auto; }
+.att-notes { position: static; flex: none; max-width: 640px; width: 100%; padding: 12px 16px; background: var(--bg); }
+.att-head { margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--line); }

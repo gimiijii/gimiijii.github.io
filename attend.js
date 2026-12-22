@@ -357,13 +357,6 @@
     box.textContent = "";
     box.hidden = false;
 
-    var head = el("div", "att-head");
-    var h = el("h2", null, "출결 체크");
-    head.appendChild(h);
-    statusEl = el("span", "att-status", canEdit() ? "" : "보기 전용 (토큰을 넣으면 체크할 수 있어요)");
-    head.appendChild(statusEl);
-    box.appendChild(head);
-
     // 날짜 고르기
     var bar = el("div", "att-date");
     bar.appendChild(button("‹", "att-nav", function () { day = shift(day, -1); month = null; render(); })).setAttribute("aria-label", "전날");
@@ -375,7 +368,19 @@
     bar.appendChild(el("strong", "att-day", label(day)));
     if (day !== today()) bar.appendChild(button("오늘로", "btn ghost small", function () { day = today(); month = null; render(); }));
     bar.appendChild(button("이달 변동 학생 보기", "btn ghost small att-jump", function () { monthEl.scrollIntoView({ behavior: "smooth", block: "start" }); }));
+    statusEl = el("span", "att-status", canEdit() ? "" : "보기 전용 (토큰을 넣으면 체크할 수 있어요)");
+    bar.appendChild(statusEl);
     box.appendChild(bar);
+
+    // 그날 전달사항 (출결 체크보다 위)
+    notesEl = el("section", "att-notes");
+    notesEl.setAttribute("aria-label", "전달사항");
+    box.appendChild(notesEl);
+    paintNotes();
+
+    var head = el("div", "att-head");
+    head.appendChild(el("h2", null, "출결 체크"));
+    box.appendChild(head);
 
     // 표시할 종류 고르기
     if (canEdit()) {
@@ -441,11 +446,7 @@
     // 왼쪽: 출결 표, 오른쪽: 그날 전달사항
     var main = el("div", "att-main");
     main.appendChild(tableWrap);
-    notesEl = el("aside", "att-notes");
-    notesEl.setAttribute("aria-label", "전달사항");
-    main.appendChild(notesEl);
     box.appendChild(main);
-    paintNotes();
 
     monthEl = el("div", "att-month");
     box.appendChild(monthEl);
