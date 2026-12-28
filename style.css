@@ -856,3 +856,10 @@ footer.foot { max-width: 1120px; margin: 0 auto; padding: 0 20px 40px; color: va
 .dy-x.sure { width: auto; padding: 0 6px; font-size: 0.8rem; font-weight: 600; color: var(--danger); }
 @media (max-width: 700px) { .dy-todo li.small { padding-left: 24px; } .dy-todo li.small .dy-in { font-size: 16px; } }
 .dy-todo li.small .dy-x { visibility: visible; }
+/* 큰 할 일 모아보기 */
+.dy-tasks { margin-top: 32px; }
+.dy-task { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
+.dy-task .dy-check { margin-top: 7px; }
+.dy-task-text { flex: 1; min-width: 0; line-height: 22px; padding: 5px 0; font-size: 0.95rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dy-task.done .dy-task-text { color: var(--muted); text-decoration: line-through; }
+.dy-task .dy-prog { line-height: 32px; }

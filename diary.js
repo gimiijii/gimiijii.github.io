@@ -16,6 +16,7 @@
   var D = null, sha = null;
   var view = "month", day = today();
   var dirty = {}, timer = null, saving = false, again = false, late = false;
+  var left = false;                       // 큰 할 일 모아보기: 남은 것만
   var only = "all";                       // 일정 모아보기: all | school | me
   var statusEl = null, gridEl = null, pop = null, state = ["", ""];
 
@@ -286,7 +287,7 @@
     }
     function end(i) { var t = rec(D, date).todo, n = i + 1; while (t[n] && t[n].in) n++; return n; }   // 딸린 작은 할 일 다음 자리
     function big(i) { var t = rec(D, date).todo; while (i > 0 && t[i].in) i--; return i; }
-    function touch() { changed(date, "todo"); }
+    function touch() { changed(date, "todo"); paintTasks(box.querySelector(".dy-tasks")); }
     function redraw(at) {
       var fresh = todoLines(date);
       ul.replaceWith(fresh); growAll(fresh);
@@ -617,18 +618,59 @@
     if (!list.length) { left.appendChild(el("p", "dy-status", "모아 볼 일정이 아직 없어요.")); return; }
     var ul = el("ul", "dy-days"), last = null, items = null;
     list.forEach(function (e) {
-      if (e.date !== last) {
-        last = e.date;
-        var d = parse(e.date), li = el("li", (e.date === day ? "on" : "") + (e.date === today() ? " today" : ""));
-        var b = button("", "dy-day", function () { go("day", e.date); }, label(e.date) + " 열기");
-        b.appendChild(el("strong", d.getDay() === 0 ? "sun" : d.getDay() === 6 ? "sat" : "", d.getDate()));
-        b.appendChild(el("span", null, DAYS[d.getDay()]));
-        items = el("div", "dy-day-items");
-        li.appendChild(b); li.appendChild(items); ul.appendChild(li);
-      }
+      if (e.date !== last) { last = e.date; items = dayRow(ul, e.date); }
       items.appendChild(el("span", "dy-chip ev" + (e.x.k === "me" ? " me" : ""), e.x.t));
     });
     left.appendChild(ul);
+  }
+
+  // 모아보기의 하루 줄: 왼쪽에 날짜 단추, 오른쪽에 내용 칸
+  function dayRow(ul, date) {
+    var d = parse(date), li = el("li", (date === day ? "on" : "") + (date === today() ? " today" : ""));
+    var b = button("", "dy-day", function () { go("day", date); }, label(date) + " 열기");
+    b.appendChild(el("strong", d.getDay() === 0 ? "sun" : d.getDay() === 6 ? "sat" : "", d.getDate()));
+    b.appendChild(el("span", null, DAYS[d.getDay()]));
+    var items = el("div", "dy-day-items");
+    li.appendChild(b); li.appendChild(items); ul.appendChild(li);
+    return items;
+  }
+  /* 이달의 큰 할 일을 날짜별로 모아 보기 (여기서 바로 체크할 수 있습니다) */
+  function paintTasks(root) {
+    if (!root) return;
+    root.textContent = "";
+    var month = day.slice(0, 7), all = [];
+    Object.keys(D.days).sort().forEach(function (date) {
+      if (date.slice(0, 7) !== month) return;
+      (D.days[date].todo || []).forEach(function (x, i, t) { if (!x.in && has(x.t)) all.push({ date: date, x: x, small: smallOf(t, i) }); });
+    });
+    var rest = all.filter(function (e) { return !e.x.d; });
+    root.appendChild(el("h3", null, Number(month.slice(5)) + "월 큰 할 일 모아보기"));
+    var pick = el("div", "dy-only");
+    [[false, "전부 " + all.length], [true, "남은 일 " + rest.length]].forEach(function (k) {
+      var b = button(k[1], "", function () { left = k[0]; paintTasks(root); });
+      b.setAttribute("aria-pressed", String(left === k[0]));
+      pick.appendChild(b);
+    });
+    root.appendChild(pick);
+    var list = left ? rest : all;
+    if (!list.length) { root.appendChild(el("p", "dy-status", all.length ? "남은 일이 없어요." : "모아 볼 할 일이 아직 없어요.")); return; }
+    var ul = el("ul", "dy-days"), last = null, items = null;
+    list.forEach(function (e) {
+      if (e.date !== last) { last = e.date; items = dayRow(ul, e.date); }
+      var row = el("label", "dy-task" + (e.x.d ? " done" : "")), cb = el("input", "dy-check");
+      cb.type = "checkbox"; cb.checked = !!e.x.d; cb.disabled = !canEdit();
+      cb.addEventListener("change", function () {
+        e.x.d = cb.checked;
+        changed(e.date, "todo");
+        paintTasks(root);
+        if (e.date === day) Array.prototype.forEach.call(box.querySelectorAll(".dy-todo > li"), function (li) { li.paint(); });
+      });
+      row.appendChild(cb);
+      row.appendChild(el("span", "dy-task-text", e.x.t));
+      if (e.small.length) row.appendChild(el("span", "dy-prog", e.small.filter(function (k) { return k.d; }).length + "/" + e.small.length));
+      items.appendChild(row);
+    });
+    root.appendChild(ul);
   }
 
   function dayPages() {
@@ -636,9 +678,11 @@
     var spread = el("div", "dy-spread");
     var left = el("section", "dy-page"), right = el("section", "dy-page");
     left.classList.add("dy-agenda");
-    paintAgenda(left);
+    var plans = el("div"), tasks = el("div", "dy-tasks");
+    left.appendChild(plans); left.appendChild(tasks);
+    paintAgenda(plans); paintTasks(tasks);
     right.appendChild(el("h3", null, "일정"));
-    right.appendChild(lines("ev", date, EV_LINES, "일정", function () { paintAgenda(left); }));
+    right.appendChild(lines("ev", date, EV_LINES, "일정", function () { paintAgenda(plans); }));
     // 예전에 시간 칸에 적어 둔 글이 있는 날에만 그 줄을 보여 줍니다.
     var old = Object.keys(r.slots || {}).filter(function (s) { return has(r.slots[s]); }).sort();
     if (old.length) {
