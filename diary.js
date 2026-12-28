@@ -350,6 +350,7 @@
       paintGrid();
       var now = gridEl.querySelector('[data-date="' + date + '"]');
       if (now) now.classList.add("picked");
+      setTimeout(fitPop, 0);
     }));
     pop.appendChild(button("하루 페이지에 자세히 적기", "btn ghost small", function () { go("day", date); }));
     box.appendChild(pop);
@@ -362,6 +363,12 @@
     }
     var empty = Array.prototype.filter.call(pop.querySelectorAll(".dy-in"), function (a) { return !a.value; })[0];
     if (empty) empty.focus({ preventScroll: true });
+  }
+  // 줄이 늘어나도 쪽지가 화면 아래로 넘치지 않게 끌어 올립니다.
+  function fitPop() {
+    if (!pop || window.innerWidth <= 700) return;
+    var top = Math.max(8, window.innerHeight - pop.offsetHeight - 8);
+    if (pop.offsetTop > top) pop.style.top = top + "px";
   }
   function closePop() {
     if (!pop) return;
