@@ -1,0 +1,407 @@
+/* 예지의 업무 일지
+   월별: 달력에서 날짜를 눌러 일정을 적습니다. 일별: 시간 칸·일정·할 일·메모를 적습니다.
+   내용은 잠긴 카테고리와 같은 비밀번호 열쇠로 암호화해서 data/diary.json 에 저장합니다. */
+(function () {
+  "use strict";
+  var box = document.getElementById("diary");
+  if (!box) return;
+  var space = document.getElementById("space");
+  var PATH = "data/diary.json";
+  var DAYS = ["일", "월", "화", "수", "목", "금", "토"];
+  var FIRST = 7, LAST = 22;               // 시간 칸: 07:00 ~ 21:30, 30분마다
+  var EV_LINES = 6, TODO_LINES = 18;      // 처음부터 보이는 줄 수 (다 쓰면 저절로 늘어납니다)
+  var SLOTS = [];
+  for (var h = FIRST; h < LAST; h++) SLOTS.push(pad(h) + ":00", pad(h) + ":30");
+
+  // { v, days:{ "YYYY-MM-DD": { ev:[{t}], slots:{ "09:00":"글" }, todo:[{t,d}], memo:"" } }, months:{ "YYYY-MM":"글" } }
+  var D = null, sha = null;
+  var view = "month", day = today();
+  var dirty = {}, timer = null, saving = false, again = false, late = false;
+  var statusEl = null, gridEl = null, pop = null, state = ["", ""];
+
+  /* ---------- 작은 도구 ---------- */
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = text;
+    return n;
+  }
+  function button(label, cls, fn, aria) {
+    var b = el("button", cls, label);
+    b.type = "button";
+    if (aria) b.setAttribute("aria-label", aria);
+    b.addEventListener("click", fn);
+    return b;
+  }
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function iso(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function today() { return iso(new Date()); }
+  function parse(s) { var p = s.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]); }
+  function shift(s, n) { var d = parse(s); d.setDate(d.getDate() + n); return iso(d); }
+  // 달을 옮길 때 31일 → 30일처럼 없는 날짜는 그 달의 마지막 날로 맞춥니다.
+  function toMonth(y, m) {
+    var last = new Date(y, m + 1, 0);
+    return iso(new Date(last.getFullYear(), last.getMonth(), Math.min(parse(day).getDate(), last.getDate())));
+  }
+  function label(s) { var d = parse(s); return (d.getMonth() + 1) + "월 " + d.getDate() + "일 " + DAYS[d.getDay()] + "요일"; }
+  function canEdit() { return !!(window.EZSPACE && window.EZSPACE.canEdit()); }
+  function has(t) { return !!String(t || "").trim(); }
+
+  /* ---------- 내용 읽고 쓰기 ---------- */
+  function normalize(d) {
+    return {
+      v: 1,
+      days: d && d.days && typeof d.days === "object" ? d.days : {},
+      months: d && d.months && typeof d.months === "object" ? d.months : {}
+    };
+  }
+  function rec(data, date) {
+    var r = data.days[date] || (data.days[date] = {});
+    if (!Array.isArray(r.ev)) r.ev = [];
+    if (!Array.isArray(r.todo)) r.todo = [];
+    if (!r.slots) r.slots = {};
+    if (!r.memo) r.memo = "";
+    return r;
+  }
+  function peek(date) { return D.days[date] || { ev: [], todo: [], slots: {}, memo: "" }; }
+  // 저장하기 전에 빈 줄과 빈 날을 덜어 냅니다.
+  function packed() {
+    var out = { v: 1, days: {}, months: {} };
+    Object.keys(D.days).forEach(function (k) {
+      var r = D.days[k], o = {};
+      var ev = (r.ev || []).filter(function (x) { return has(x.t); });
+      var todo = (r.todo || []).slice();
+      while (todo.length && !has(todo[todo.length - 1].t)) todo.pop();
+      var slots = {};
+      Object.keys(r.slots || {}).forEach(function (s) { if (has(r.slots[s])) slots[s] = r.slots[s]; });
+      if (ev.length) o.ev = ev;
+      if (todo.length) o.todo = todo;
+      if (Object.keys(slots).length) o.slots = slots;
+      if (has(r.memo)) o.memo = r.memo;
+      if (Object.keys(o).length) out.days[k] = o;
+    });
+    Object.keys(D.months).forEach(function (m) { if (has(D.months[m])) out.months[m] = D.months[m]; });
+    return out;
+  }
+
+  /* ---------- 저장 (적고 잠시 뒤 저절로) ---------- */
+  function changed(date, part, slot) {
+    dirty[[date, part, slot || ""].join("|")] = 1;
+    status("저장 전", "");
+    clearTimeout(timer);
+    timer = setTimeout(save, 1500);
+  }
+  function flush() { if (Object.keys(dirty).length) { clearTimeout(timer); save(); } }
+  // 다른 기기에서 먼저 저장했다면 그쪽 내용 위에 여기서 바꾼 칸만 얹습니다.
+  function mergeInto(remote, keys) {
+    var out = normalize(remote);
+    keys.forEach(function (key) {
+      var k = key.split("|");
+      if (k[1] === "month") { out.months[k[0]] = D.months[k[0]] || ""; return; }
+      var mine = rec(D, k[0]), to = rec(out, k[0]);
+      if (k[1] === "slots") to.slots[k[2]] = mine.slots[k[2]] || "";
+      else to[k[1]] = mine[k[1]];
+    });
+    return out;
+  }
+  async function save() {
+    if (!D) return;
+    if (saving) { again = true; return; }
+    if (!Object.keys(dirty).length) return;
+    saving = true;
+    var sent = dirty;
+    dirty = {};
+    status("저장하는 중…", "");
+    try {
+      for (var tries = 0; ; tries++) {
+        try { sha = await window.EZSPACE.writeSealed(PATH, packed(), sha); break; }
+        catch (e) {
+          if (!e || e.message !== "conflict" || tries > 2) throw e;
+          var remote = await window.EZSPACE.readSealed(PATH);
+          if (!D) return;
+          D = mergeInto(remote && remote.data, Object.keys(sent).concat(Object.keys(dirty)));
+          sha = remote && remote.sha;
+          late = true;
+        }
+      }
+      var t = new Date();
+      if (!Object.keys(dirty).length) status("저장됨 " + pad(t.getHours()) + ":" + pad(t.getMinutes()), "ok");
+      refreshLate();
+    } catch (e) {
+      Object.keys(sent).forEach(function (k) { dirty[k] = 1; });
+      status(e && e.message === "token" ? "저장 권한이 없어요. 다시 로그인해 주세요." : "저장하지 못했어요. 인터넷을 확인해 주세요.", "error");
+    } finally {
+      saving = false;
+      if (again) { again = false; save(); }
+    }
+  }
+  // 다른 기기의 내용이 섞였을 때: 글을 쓰는 중이면 끊지 않고, 칸에서 나오면 화면을 새로 그립니다.
+  function writing() { var a = document.activeElement; return !!a && a.tagName === "TEXTAREA"; }
+  function refreshLate() { if (late && D && !writing()) { late = false; render(); } }
+  function status(text, kind) {
+    state = [text, kind];
+    if (!statusEl) return;
+    statusEl.textContent = text;
+    statusEl.className = "dy-status" + (kind ? " " + kind : "");
+    if (kind === "error") statusEl.appendChild(button("다시 저장", "btn ghost small", flush));
+  }
+  window.addEventListener("beforeunload", function (e) {
+    if (Object.keys(dirty).length || saving) { e.preventDefault(); e.returnValue = ""; }
+  });
+  document.addEventListener("visibilitychange", function () { if (document.hidden) flush(); });
+  document.addEventListener("focusout", function () { setTimeout(function () { flush(); refreshLate(); }, 0); });
+
+  /* ---------- 글 칸: 길게 적으면 아래로 늘어나고, Enter를 누르면 다음 칸으로 ---------- */
+  function grow(a) { a.style.height = "auto"; if (a.scrollHeight) a.style.height = a.scrollHeight + "px"; }
+  function area(value, aria, onInput, oneLine) {
+    var a = el("textarea", "dy-in");
+    a.rows = 1; a.value = value || ""; a.disabled = !canEdit();
+    a.setAttribute("aria-label", aria);
+    a.addEventListener("input", function () { onInput(a.value); grow(a); });
+    if (oneLine) a.addEventListener("keydown", function (e) {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key !== "Enter" && !((e.key === "ArrowDown" || e.key === "ArrowUp") && a.value.indexOf("\n") < 0 && a.clientHeight < 44)) return;
+      e.preventDefault();
+      var all = Array.prototype.slice.call(a.closest(".dy-lines").querySelectorAll(".dy-in"));
+      var to = all[all.indexOf(a) + (e.key === "ArrowUp" ? -1 : 1)];
+      if (to) to.focus();
+    });
+    return a;
+  }
+  // 일정(ev)·할 일(todo) 줄 묶음
+  function lines(part, date, min, name, onChange) {
+    var ul = el("ul", "dy-lines dy-" + part);
+    if (part === "ev" && D.days[date]) rec(D, date).ev = rec(D, date).ev.filter(function (x) { return has(x.t); });
+    function touch() { changed(date, part); if (onChange) onChange(); }
+    function put(i) {
+      var list = rec(D, date)[part];
+      while (list.length <= i) list.push({ t: "" });
+      return list[i];
+    }
+    function add(i) {
+      var it = (peek(date)[part] || [])[i] || { t: "" };
+      var li = el("li", it.d ? "done" : "");
+      if (part === "todo") {
+        var cb = el("input", "dy-check");
+        cb.type = "checkbox"; cb.checked = !!it.d; cb.disabled = !canEdit();
+        cb.setAttribute("aria-label", (i + 1) + "번째 할 일 완료");
+        cb.addEventListener("change", function () { put(i).d = cb.checked; li.classList.toggle("done", cb.checked); touch(); });
+        li.appendChild(cb);
+      }
+      var a = area(it.t, (i + 1) + "번째 " + name, function (v) {
+        put(i).t = v; li.classList.toggle("filled", has(v)); touch();
+        if (has(v) && i === ul.children.length - 1) add(i + 1);
+      }, true);
+      li.appendChild(a);
+      li.classList.toggle("filled", has(it.t));
+      if (canEdit()) li.appendChild(button("×", "dy-x", function () {
+        rec(D, date)[part].splice(i, 1); touch();
+        var fresh = lines(part, date, min, name, onChange);
+        ul.replaceWith(fresh); growAll(fresh);
+      }, (i + 1) + "번째 " + name + " 지우기"));
+      ul.appendChild(li);
+    }
+    var n = Math.max(min, (peek(date)[part] || []).length + 1);
+    for (var i = 0; i < n; i++) add(i);
+    return ul;
+  }
+  function growAll(root) { Array.prototype.forEach.call(root.querySelectorAll(".dy-in"), grow); }
+
+  /* ---------- 화면 ---------- */
+  function go(v, d) { flush(); view = v; if (d) day = d; closePop(); render(); }
+  function render() {
+    if (!D) return;
+    closePop();
+    box.textContent = "";
+    box.hidden = false;
+    var d = parse(day), y = d.getFullYear(), m = d.getMonth(), monthly = view === "month";
+
+    var bar = el("div", "dy-bar");
+    function step(n) { go(view, monthly ? toMonth(y, m + n) : shift(day, n)); }
+    bar.appendChild(button("‹", "att-nav", function () { step(-1); }, monthly ? "지난달" : "전날"));
+    bar.appendChild(button("›", "att-nav", function () { step(1); }, monthly ? "다음 달" : "다음 날"));
+    bar.appendChild(el("h2", "dy-title", monthly ? y + "년 " + (m + 1) + "월" : label(day)));
+    bar.appendChild(button("오늘", "btn ghost small", function () { go(view, today()); }));
+    statusEl = el("span", "dy-status");
+    statusEl.setAttribute("role", "status");
+    bar.appendChild(statusEl);
+    if (canEdit()) status(state[0], state[1]); else statusEl.textContent = "보기 전용입니다. 다시 로그인하면 적을 수 있어요.";
+    var sw = el("div", "dy-switch");
+    [["month", "월별"], ["day", "일별"]].forEach(function (x) {
+      var b = button(x[1], "", function () { go(x[0]); });
+      b.setAttribute("aria-pressed", String(view === x[0]));
+      sw.appendChild(b);
+    });
+    bar.appendChild(sw);
+    box.appendChild(bar);
+
+    // 다이어리 옆면처럼 달마다 붙은 색인
+    var book = el("div", "dy-book");
+    var tabs = el("nav", "dy-tabs");
+    tabs.setAttribute("aria-label", y + "년 달 고르기");
+    for (var i = 0; i < 12; i++) (function (i) {
+      var t = button("", "dy-tab", function () { go("month", toMonth(y, i)); }, (i + 1) + "월");
+      t.appendChild(document.createTextNode(i + 1));
+      t.appendChild(el("span", null, "월"));
+      if (i === m) t.setAttribute("aria-current", "true");
+      tabs.appendChild(t);
+    })(i);
+    book.appendChild(tabs);
+    book.appendChild(monthly ? monthPage(y, m) : dayPages());
+    box.appendChild(book);
+    growAll(book);
+  }
+
+  function monthPage(y, m) {
+    var page = el("div", "dy-page dy-month");
+    var week = el("div", "dy-week");
+    DAYS.forEach(function (n, i) { week.appendChild(el("span", i === 0 ? "sun" : i === 6 ? "sat" : "", n)); });
+    page.appendChild(week);
+    gridEl = el("div", "dy-grid");
+    page.appendChild(gridEl);
+    paintGrid();
+    var key = y + "-" + pad(m + 1);
+    var memo = el("div", "dy-memo");
+    memo.appendChild(el("h3", null, "이달의 메모"));
+    memo.appendChild(area(D.months[key], "이달의 메모", function (v) { D.months[key] = v; changed(key, "month"); }));
+    page.appendChild(memo);
+    return page;
+  }
+  function paintGrid() {
+    if (!gridEl) return;
+    gridEl.textContent = "";
+    var d = parse(day), m = d.getMonth();
+    var first = new Date(d.getFullYear(), m, 1);
+    var count = Math.ceil((first.getDay() + new Date(d.getFullYear(), m + 1, 0).getDate()) / 7) * 7;
+    var cur = shift(iso(first), -first.getDay());
+    for (var i = 0; i < count; i++, cur = shift(cur, 1)) gridEl.appendChild(cell(cur, parse(cur).getMonth() !== m));
+  }
+  function cell(date, out) {
+    var d = parse(date), r = peek(date);
+    var c = el("div", "dy-cell" + (out ? " out" : "") + (date === today() ? " today" : "") + (d.getDay() === 0 ? " sun" : d.getDay() === 6 ? " sat" : ""));
+    c.dataset.date = date;
+    var top = el("div", "dy-cell-top");
+    top.appendChild(button(d.getDate(), "dy-num", function (e) { e.stopPropagation(); go("day", date); }, label(date) + " 하루 페이지 열기"));
+    if (canEdit()) top.appendChild(button("+", "dy-plus", function (e) { e.stopPropagation(); openPop(date); }, label(date) + " 일정 적기"));
+    c.appendChild(top);
+    var list = [];
+    (r.ev || []).forEach(function (x) { if (has(x.t)) list.push(["ev", x.t]); });
+    Object.keys(r.slots || {}).sort().forEach(function (s) { if (has(r.slots[s])) list.push(["time", r.slots[s], s]); });
+    (r.todo || []).forEach(function (x) { if (has(x.t)) list.push([x.d ? "todo done" : "todo", x.t]); });
+    if (has(r.memo)) list.push(["memo", r.memo.trim().split("\n")[0]]);
+    var MAX = 4;
+    list.slice(0, list.length > MAX ? MAX - 1 : MAX).forEach(function (x) {
+      var n = el("span", "dy-chip " + x[0]);
+      if (x[2]) n.appendChild(el("b", null, x[2]));
+      n.appendChild(document.createTextNode(x[1]));
+      c.appendChild(n);
+    });
+    if (list.length > MAX) c.appendChild(el("span", "dy-more", "+" + (list.length - MAX + 1) + "개"));
+    c.addEventListener("click", function () { if (canEdit()) openPop(date); else go("day", date); });
+    return c;
+  }
+
+  /* 달력에서 날짜를 누르면 뜨는 작은 쪽지 */
+  function openPop(date) {
+    closePop();
+    var at = gridEl.querySelector('[data-date="' + date + '"]');
+    if (!at) return;
+    var r = at.getBoundingClientRect();
+    at.classList.add("picked");
+    pop = el("div", "dy-pop");
+    pop.setAttribute("role", "dialog");
+    pop.setAttribute("aria-label", label(date) + " 일정");
+    var head = el("div", "dy-pop-head");
+    head.appendChild(el("strong", null, label(date)));
+    head.appendChild(button("×", "dy-close", function () { closePop(); }, "닫기"));
+    pop.appendChild(head);
+    pop.appendChild(lines("ev", date, 3, "일정", function () {
+      paintGrid();
+      var now = gridEl.querySelector('[data-date="' + date + '"]');
+      if (now) now.classList.add("picked");
+    }));
+    pop.appendChild(button("하루 페이지에 자세히 적기", "btn ghost small", function () { go("day", date); }));
+    box.appendChild(pop);
+    growAll(pop);
+    if (window.innerWidth > 700) {   // 핸드폰에서는 화면 위쪽에 붙습니다
+      var w = pop.offsetWidth, ph = pop.offsetHeight;
+      var x = r.right + 8 + w < window.innerWidth ? r.right + 8 : r.left - w - 8;
+      pop.style.left = Math.max(8, x) + "px";
+      pop.style.top = Math.max(8, Math.min(r.top, window.innerHeight - ph - 8)) + "px";
+    }
+    var empty = Array.prototype.filter.call(pop.querySelectorAll(".dy-in"), function (a) { return !a.value; })[0];
+    if (empty) empty.focus({ preventScroll: true });
+  }
+  function closePop() {
+    if (!pop) return;
+    var p = pop; pop = null; p.remove();
+    var on = gridEl && gridEl.querySelector(".picked");
+    if (on) on.classList.remove("picked");
+    flush();
+  }
+  document.addEventListener("pointerdown", function (e) {
+    if (pop && !pop.contains(e.target) && !(e.target.closest && e.target.closest(".dy-cell"))) closePop();
+  });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !e.isComposing) closePop(); });
+
+  function dayPages() {
+    var date = day, r = peek(date);
+    var spread = el("div", "dy-spread");
+    var left = el("section", "dy-page"), right = el("section", "dy-page");
+    left.appendChild(el("h3", null, "시간별 기록"));
+    var ul = el("ul", "dy-lines dy-slots");
+    SLOTS.forEach(function (s) {
+      var li = el("li", s.slice(3) === "00" ? "hour" : "half");
+      li.appendChild(el("span", "dy-time", s));
+      li.appendChild(area((r.slots || {})[s], s + " 기록", function (v) { rec(D, date).slots[s] = v; changed(date, "slots", s); }, true));
+      ul.appendChild(li);
+    });
+    left.appendChild(ul);
+    right.appendChild(el("h3", null, "일정"));
+    right.appendChild(lines("ev", date, EV_LINES, "일정"));
+    right.appendChild(el("h3", null, "할 일"));
+    right.appendChild(lines("todo", date, TODO_LINES, "할 일"));
+    var memo = el("div", "dy-memo");
+    memo.appendChild(el("h3", null, "메모"));
+    memo.appendChild(area(r.memo, "메모", function (v) { rec(D, date).memo = v; changed(date, "memo"); }));
+    right.appendChild(memo);
+    spread.appendChild(left);
+    var rings = el("div", "dy-rings");
+    rings.setAttribute("aria-hidden", "true");
+    spread.appendChild(rings);
+    spread.appendChild(right);
+    return spread;
+  }
+
+  // 이 화면에는 폴더가 없으므로, 끌어다 놓은 파일이 보이지 않는 폴더로 올라가지 않게 막습니다.
+  ["dragover", "drop"].forEach(function (n) {
+    document.addEventListener(n, function (e) {
+      if (!e.dataTransfer || Array.prototype.indexOf.call(e.dataTransfer.types, "Files") < 0) return;
+      e.preventDefault(); e.stopImmediatePropagation(); e.dataTransfer.dropEffect = "none";
+    }, true);
+  });
+
+  /* ---------- 열고 닫기 ---------- */
+  async function open() {
+    if (!window.EZSPACE || !window.EZSPACE.opened()) return;
+    space.hidden = true;
+    box.hidden = false;
+    box.textContent = "";
+    box.appendChild(el("p", "dy-status", "업무 일지를 불러오는 중입니다…"));
+    try {
+      var f = await window.EZSPACE.readSealed(PATH);
+      sha = f ? f.sha : null;
+      D = normalize(f && f.data);
+      render();
+    } catch (e) {
+      box.textContent = "";
+      box.appendChild(el("p", "dy-status error", "업무 일지를 불러오지 못했어요. 인터넷을 확인하고 새로고침해 주세요."));
+    }
+  }
+  document.addEventListener("ezspace:open", open);
+  document.addEventListener("ezspace:lock", function () {
+    clearTimeout(timer);
+    D = null; sha = null; dirty = {}; late = false; state = ["", ""]; pop = null;
+    box.textContent = ""; box.hidden = true; space.hidden = false;
+  });
+})();
