@@ -297,13 +297,13 @@
       if (!(t[at] && t[at].in && !has(t[at].t))) t.splice(at, 0, { t: "", in: 1 });
       redraw(at);
     }
-    // 누를 때마다 작은 할 일 칸이 맨 아래에 세 개씩 늘어납니다. 커서는 첫 빈칸에 둡니다.
+    // 처음 누르면 작은 할 일 칸이 세 개 생기고, 그다음부터는 누를 때마다 맨 아래에 하나씩 늘어납니다. 커서는 첫 빈칸에 둡니다.
     function split(i) {
       var me = put(i), t = rec(D, date).todo, first = -1;
       if (me.d) { me.d = false; touch(); }
       for (var n = i + 1; n < end(i); n++) if (first < 0 && !has(t[n].t)) first = n;
-      var at = end(i);
-      for (var c = 0; c < SPLIT; c++) t.splice(at, 0, { t: "", in: 1 });
+      var at = end(i), more = at === i + 1 ? SPLIT : 1;
+      while (more--) t.splice(at, 0, { t: "", in: 1 });
       redraw(first < 0 ? at : first);
     }
     function add(i) {
