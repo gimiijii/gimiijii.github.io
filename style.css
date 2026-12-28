@@ -815,3 +815,7 @@ footer.foot { max-width: 1120px; margin: 0 auto; padding: 0 20px 40px; color: va
 .dy-send-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .dy-send-all { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
 .dy-send p { margin: 0; color: var(--muted); }
+/* 이지 일정을 적는 동안에는 줄의 형광펜도 분홍 */
+.dy-lines li.me:focus-within { background: #ffeaf1; }
+.dy-lines li.me:focus-within .dy-kind { background: #ffb9d0; }
+@media (prefers-color-scheme: dark) { .dy-lines li.me:focus-within { background: #3b1a27; } .dy-lines li.me:focus-within .dy-kind { background: var(--me); } }

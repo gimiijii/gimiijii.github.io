@@ -194,10 +194,12 @@
           if (x.k === "me") delete x.k; else x.k = "me";
           paintKind(x.k);
           if (has(x.t)) touch();
+          li.querySelector(".dy-in").focus({ preventScroll: true });   // 바로 이어서 적을 수 있게
         });
         var paintKind = function (k) {
           kind.textContent = k === "me" ? "이지" : "학교";
           kind.classList.toggle("me", k === "me");
+          li.classList.toggle("me", k === "me");
           kind.setAttribute("aria-label", (i + 1) + "번째 일정: " + (k === "me" ? "이지, 누르면 학교로" : "학교, 누르면 이지로") + " 바꾸기");
         };
         kind.disabled = !canEdit();
