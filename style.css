@@ -867,18 +867,20 @@ footer.foot { max-width: 1120px; margin: 0 auto; padding: 0 20px 40px; color: va
 .dy-todo-head h3 { margin: 0 auto 0 0; }
 .dy-lines li.dy-ask, .dy-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px; background: var(--accent-soft); }
 .dy-moved { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; color: var(--ok); font-weight: 600; font-size: 0.92rem; }
-@media (max-width: 700px) {
-  .dy-todo li:not(.dy-ask) { flex-wrap: wrap; row-gap: 0; }
-  .dy-todo li:not(.dy-ask) .dy-in { flex: 1 1 calc(100% - 90px); width: auto; }
-  .dy-todo .dy-x { order: 1; }
-  .dy-todo .dy-prog { order: 2; margin-left: 30px; }
-  .dy-todo .dy-split { order: 3; margin: 0 0 8px; height: 32px; }
-  .dy-todo .dy-prog:empty, .dy-todo li:not(.filled) .dy-split { display: none; }
-  .dy-todo .dy-prog:empty + .dy-split { margin-left: 30px; }
-}
-.dy-toggle { font-family: inherit; height: 28px; line-height: 1; margin-top: 4px; padding: 0 9px; border: 0; border-radius: 8px; background: var(--accent-soft); cursor: pointer; }
-.dy-toggle:empty { display: none; }
-/* 줄마다 붙는 단추는 테두리 없이 조용하게 */
-.dy-todo .dy-split { border-color: transparent; background: none; color: var(--muted); padding: 0 6px; }
 .dy-todo .dy-split:hover { color: var(--accent); background: var(--accent-soft); }
-@media (max-width: 700px) { .dy-todo .dy-toggle { margin: 0 0 8px 30px; height: 32px; } }
+/* 할 일 줄의 그림 단추와 숨기기 세모 */
+.dy-todo li:not(.dy-ask) { gap: 4px; }
+.dy-todo .dy-in { padding-left: 6px; }
+.dy-todo li.small { padding-left: 52px; }
+.dy-todo .dy-split, .dy-tri { display: grid; place-items: center; flex: none; width: 30px; height: 36px; margin: 0; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
+.dy-todo .dy-split svg { width: 18px; height: 18px; }
+.dy-todo .dy-split:hover, .dy-tri:hover { color: var(--accent); background: var(--accent-soft); }
+.dy-tri { width: 24px; color: var(--accent); }
+.dy-tri svg { width: 16px; height: 16px; }
+.dy-tri[aria-expanded="true"] svg { transform: rotate(90deg); }
+.dy-tri.none { visibility: hidden; }
+@media (max-width: 700px) {
+  .dy-todo li:not(.dy-ask) { gap: 1px; }
+  .dy-todo li.small { padding-left: 40px; }
+  .dy-todo .dy-x { width: 26px; }
+}

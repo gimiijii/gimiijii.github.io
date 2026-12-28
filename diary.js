@@ -36,6 +36,19 @@
     b.addEventListener("click", fn);
     return b;
   }
+  // 그림 단추: 마우스를 올리면 무슨 단추인지 글로 뜹니다
+  var ICONS = {
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15a1 1 0 0 1-1-1V6a2 2 0 0 1 2-2h8a1 1 0 0 1 1 1"/>',
+    right: '<path d="M4 12h15M13 6l6 6-6 6"/>',
+    tri: '<path d="M9 6l8 6-8 6z" fill="currentColor"/>'
+  };
+  function iconButton(icon, cls, fn, tip, aria) {
+    var b = button("", cls, fn, aria);
+    b.title = tip;
+    b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[icon] + "</svg>";
+    return b;
+  }
   function pad(n) { return (n < 10 ? "0" : "") + n; }
   function iso(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
   function today() { return iso(new Date()); }
@@ -411,7 +424,7 @@
     if (!b) return;
     var list = parents(day);
     b.hidden = !list.length;
-    b.textContent = list.some(function (x) { return !x.c; }) ? "작은 할 일 모두 숨기기" : "작은 할 일 모두 펼치기";
+    b.textContent = list.some(function (x) { return !x.c; }) ? "모두 숨기기" : "모두 펼치기";
   }
   function foldAll() {
     var list = parents(day), hide = list.some(function (x) { return !x.c; });
@@ -453,12 +466,12 @@
       var it = (peek(date).todo || [])[i] || { t: "" }, small = !!it.in;
       var name = (i + 1) + "번째 줄 " + (small ? "작은 할 일" : "할 일");
       var li = el("li", small ? "small" : "");
-      var cb = el("input", "dy-check"), prog = button("", "dy-prog dy-toggle", function () {
+      var cb = el("input", "dy-check"), prog = el("span", "dy-prog"), tri = iconButton("tri", "dy-tri", function () {
         var x = put(i);
         if (x.c) delete x.c; else x.c = 1;
         touch();
         repaint(ul);
-      });
+      }, "", "");
       cb.type = "checkbox"; cb.disabled = !canEdit();
       cb.setAttribute("aria-label", name + " 완료");
       li.paint = function () {
@@ -467,10 +480,12 @@
         li.classList.toggle("done", !!x.d);
         li.classList.toggle("filled", has(x.t));
         var kids = small ? [] : smallOf(peek(date).todo || [], i);
-        prog.textContent = kids.length ? (x.c ? "▸ " : "▾ ") + kids.filter(function (k) { return k.d; }).length + "/" + kids.length : "";
-        prog.setAttribute("aria-expanded", String(!x.c));
-        prog.setAttribute("aria-label", "작은 할 일 " + kids.length + "개 " + (x.c ? "펼치기" : "숨기기"));
-        prog.title = x.c ? "작은 할 일 펼치기" : "작은 할 일 숨기기";
+        prog.textContent = kids.length ? kids.filter(function (k) { return k.d; }).length + "/" + kids.length : "";
+        tri.classList.toggle("none", !kids.length);
+        tri.disabled = !kids.length;
+        tri.setAttribute("aria-expanded", String(!x.c));
+        tri.setAttribute("aria-label", "작은 할 일 " + kids.length + "개 " + (x.c ? "펼치기" : "숨기기"));
+        tri.title = x.c ? "작은 할 일 펼치기" : "작은 할 일 숨기기";
         if (small) li.hidden = !!rec(D, date).todo[big(i)].c;
       };
       cb.addEventListener("change", function () {
@@ -482,6 +497,7 @@
         }
         touch(); li.paint();
       });
+      if (!small) li.appendChild(tri);
       li.appendChild(cb);
       li.appendChild(area(it.t, name, function (v) {
         put(i).t = v; touch(); li.paint();
@@ -499,13 +515,13 @@
       }));
       li.appendChild(prog);
       if (canEdit()) {
-        if (!small) li.appendChild(button("옮기기", "dy-split dy-move", function () {
+        if (!small) li.appendChild(iconButton("right", "dy-split dy-move", function () {
           askMove(li, date, "이 날로 옮기기", function (to) { moveTodo(date, to, i, end(i) - i); redraw(); });
-        }, name + " 다른 날로 옮기기"));
-        if (!small) li.insertBefore(button("복제", "dy-split dy-copy", function () {
+        }, "다른 날로 옮기기", name + " 다른 날로 옮기기"));
+        if (!small) li.insertBefore(iconButton("copy", "dy-split dy-copy", function () {
           askMove(li, date, "이 날에 복제", function (to) { copyTodo(date, to, i); });
-        }, name + " 다른 날에 복제"), li.lastChild);
-        if (!small) li.insertBefore(button("쪼개기", "dy-split", function () { split(i); }, name + "에 작은 할 일 추가"), li.querySelector(".dy-copy"));
+        }, "다른 날에 복제", name + " 다른 날에 복제"), li.lastChild);
+        if (!small) li.insertBefore(iconButton("plus", "dy-split", function () { split(i); }, "작은 할 일 추가", name + "에 작은 할 일 추가"), li.querySelector(".dy-copy"));
         var x = button("×", "dy-x", function () {
           var n = small ? 1 : end(i) - i;
           if (!small && smallOf(rec(D, date).todo, i).length && !x.classList.contains("sure")) {
@@ -864,7 +880,7 @@
     var th = el("div", "dy-todo-head");
     th.appendChild(el("h3", null, "할 일"));
     th.appendChild(button("", "btn ghost small dy-fold", foldAll));
-    if (canEdit()) th.appendChild(button("모두 다른 날로 옮기기", "btn ghost small", function () {
+    if (canEdit()) th.appendChild(button("모두 옮기기", "btn ghost small", function () {
       if (!(peek(date).todo || []).some(function (x) { return has(x.t); })) return;
       askMove(th, date, "이 날로 옮기기", function (to) {
         moveTodo(date, to, 0, rec(D, date).todo.length);
