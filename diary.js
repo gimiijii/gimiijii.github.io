@@ -8,7 +8,7 @@
   var space = document.getElementById("space");
   var PATH = "data/diary.json";
   var DAYS = ["일", "월", "화", "수", "목", "금", "토"];
-  var PAIR = 2, TODO_LINES = 5, SPLIT = 3;      // 처음부터 보이는 줄 수 (다 쓰면 저절로 늘어납니다)
+  var PAIR = 2, TODO_START = 3, SPLIT = 3;      // 처음에 보이는 칸 수: 일정은 색마다 2, 할 일 3, 쪼개기 3
 
   // { v, days:{ "YYYY-MM-DD": { ev:[{t, k}], slots:{ "09:00":"글" }, todo:[{t, d, in}], memo:"" } }, months:{ "YYYY-MM":"글" } }
   // 일정의 k: "me"면 이지(분홍), 없으면 학교(노랑). s: 1이면 아이폰 캘린더로 이미 보낸 일정
@@ -89,14 +89,18 @@
     var list = (ev || []).filter(function (x) { return has(x.t); }), s = sorted(ev);
     return list.some(function (x, i) { return x !== s[i]; });
   }
+  // 할 일의 빈 줄을 덜어 냅니다 (작은 할 일이 딸린 큰 할 일은 비어 있어도 남깁니다).
+  function tidy(todo) {
+    return (todo || []).filter(function (x) { return has(x.t) || !x.in; })
+      .filter(function (x, i, t) { return has(x.t) || (t[i + 1] && t[i + 1].in); });
+  }
   // 저장하기 전에 빈 줄과 빈 날을 덜어 냅니다.
   function packed() {
     var out = { v: 1, days: {}, months: {} };
     Object.keys(D.days).forEach(function (k) {
       var r = D.days[k], o = {};
       var ev = sorted(r.ev);
-      var todo = (r.todo || []).filter(function (x) { return has(x.t) || !x.in; });
-      while (todo.length && !has(todo[todo.length - 1].t)) todo.pop();
+      var todo = tidy(r.todo);
       var slots = {};
       Object.keys(r.slots || {}).forEach(function (s) { if (has(r.slots[s])) slots[s] = r.slots[s]; });
       if (ev.length) o.ev = ev;
@@ -502,7 +506,6 @@
       li.appendChild(area(it.t, name, function (v) {
         put(i).t = v; touch(); li.paint();
         if (small) rowsOf(ul)[big(i)].paint();
-        if (has(v) && i === rowsOf(ul).length - 1) add(i + 1);
       }, function () {   // Enter
         if (!small) return false;
         if (has(put(i).t)) insertSmall(i + 1);
@@ -546,8 +549,9 @@
       redraw(at);
       paintFold();
     };
-    var now = peek(date).todo || [], tail = now[now.length - 1];
-    var n = Math.max(TODO_LINES, now.length + (tail && (has(tail.t) || tail.in) ? 1 : 0));
+    // 큰 할 일은 세 칸으로 시작하고, 그 뒤로는 '+ 할 일 추가'를 눌러야만 늘어납니다.
+    var now = peek(date).todo || [];
+    var n = now.length + Math.max(0, TODO_START - now.filter(function (x) { return !x.in; }).length);
     for (var i = 0; i < n; i++) add(i);
     return ul;
   }
@@ -893,6 +897,7 @@
     var note = el("div", "dy-moved");
     note.hidden = true; note.setAttribute("role", "status");
     right.appendChild(note);
+    if (D.days[date]) rec(D, date).todo = tidy(D.days[date].todo);
     right.appendChild(todoLines(date));
     if (canEdit()) {
       var plus = el("div", "dy-add"), pb = button("+ 할 일 추가", "dy-add-btn", function () { box.querySelector(".dy-todo").addTodo(); });
