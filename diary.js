@@ -14,7 +14,7 @@
   for (var h = FIRST; h < LAST; h++) SLOTS.push(pad(h) + ":00", pad(h) + ":30");
 
   // { v, days:{ "YYYY-MM-DD": { ev:[{t, k}], slots:{ "09:00":"글" }, todo:[{t,d}], memo:"" } }, months:{ "YYYY-MM":"글" } }
-  // 일정의 k: "me"면 사적인 일(분홍), 없으면 학교 일(노랑). s: 1이면 아이폰 캘린더로 이미 보낸 일정
+  // 일정의 k: "me"면 이지(분홍), 없으면 학교(노랑). s: 1이면 아이폰 캘린더로 이미 보낸 일정
   var D = null, sha = null;
   var view = "month", day = today();
   var dirty = {}, timer = null, saving = false, again = false, late = false;
@@ -196,9 +196,9 @@
           if (has(x.t)) touch();
         });
         var paintKind = function (k) {
-          kind.textContent = k === "me" ? "사적" : "학교";
+          kind.textContent = k === "me" ? "이지" : "학교";
           kind.classList.toggle("me", k === "me");
-          kind.setAttribute("aria-label", (i + 1) + "번째 일정: " + (k === "me" ? "사적인 일, 누르면 학교 일로" : "학교 일, 누르면 사적인 일로") + " 바꾸기");
+          kind.setAttribute("aria-label", (i + 1) + "번째 일정: " + (k === "me" ? "이지, 누르면 학교로" : "학교, 누르면 이지로") + " 바꾸기");
         };
         kind.disabled = !canEdit();
         paintKind(it.k);
@@ -279,8 +279,8 @@
     });
     sendBtn.setAttribute("aria-expanded", "false");
     key0.appendChild(sendBtn);
-    key0.appendChild(el("span", "", "학교 일"));
-    key0.appendChild(el("span", "me", "사적인 일"));
+    key0.appendChild(el("span", "", "학교"));
+    key0.appendChild(el("span", "me", "이지"));
     page.appendChild(key0);
     page.appendChild(send);
     var week = el("div", "dy-week");
@@ -406,7 +406,7 @@
       L.push("BEGIN:VEVENT", "UID:" + id + "-" + seen[id] + "@gimiijii.github.io", "DTSTAMP:" + stamp,
         "DTSTART;VALUE=DATE:" + e.date.replace(/-/g, ""), "DTEND;VALUE=DATE:" + shift(e.date, 1).replace(/-/g, ""),
         "SUMMARY:" + e.x.t.trim().replace(/\\/g, "\\\\").replace(/[;,]/g, "\\$&").replace(/\r?\n/g, "\\n"),
-        "CATEGORIES:" + (e.x.k === "me" ? "사적인 일" : "학교 일"), "TRANSP:TRANSPARENT", "END:VEVENT");
+        "CATEGORIES:" + (e.x.k === "me" ? "이지" : "학교"), "TRANSP:TRANSPARENT", "END:VEVENT");
     });
     L.push("END:VCALENDAR");
     return L.map(fold).join("\r\n") + "\r\n";
@@ -414,7 +414,7 @@
   function paintSend(send, month, all) {
     send.textContent = "";
     var row = el("div", "dy-send-row");
-    [["all", "전부"], ["school", "학교 일만"], ["me", "사적인 일만"]].forEach(function (k) {
+    [["all", "전부"], ["school", "학교만"], ["me", "이지만"]].forEach(function (k) {
       var list = monthEvents(month, k[0], all);
       var b = button(k[1] + " " + list.length + "개", "btn small" + (k[0] === "all" ? "" : " ghost"), function () {
         var url = URL.createObjectURL(new Blob([calendarFile(list)], { type: "text/calendar;charset=utf-8" }));

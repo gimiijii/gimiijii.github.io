@@ -798,7 +798,7 @@ footer.foot { max-width: 1120px; margin: 0 auto; padding: 0 20px 40px; color: va
   .dy-pop { inset: 0 0 auto 0; width: auto; max-height: 60vh; border-radius: 0 0 18px 18px; }
 }
 
-/* 업무 일지 일정 색: 노랑은 학교 일, 분홍은 사적인 일 */
+/* 업무 일지 일정 색: 노랑은 학교, 분홍은 이지 */
 :root { --me: #ffd3e0; --me-ink: #8c1f4b; }
 @media (prefers-color-scheme: dark) { :root { --me: #5c2439; --me-ink: #ffc2d6; } }
 .dy-chip.ev { background: #ffe98a; color: #2b240c; }
