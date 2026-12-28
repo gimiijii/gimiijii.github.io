@@ -367,13 +367,11 @@
     paintTasks(box.querySelector(".dy-tasks"));
     tell(to, "로 옮겼어요.");
   }
-  // 큰 할 일을 다른 날에 복제합니다. 원래 것은 그대로 두고, 아직 못 끝낸 작은 할 일만 함께 갑니다 (다 끝냈다면 모두).
+  // 큰 할 일을 다른 날에 복제합니다. 원래 것은 그대로 두고, 작은 할 일도 체크 표시까지 모두 함께 갑니다.
   function copyTodo(from, to, i) {
-    var a = rec(D, from).todo, b = rec(D, to).todo, kids = smallOf(a, i);
-    var rest = kids.filter(function (k) { return !k.d; });
+    var a = rec(D, from).todo, b = rec(D, to).todo;
     while (b.length && !has(b[b.length - 1].t)) b.pop();
-    b.push({ t: a[i].t });
-    (rest.length ? rest : kids).forEach(function (k) { b.push({ t: k.t, in: 1 }); });
+    [a[i]].concat(smallOf(a, i)).forEach(function (x) { b.push(copy(x)); });
     changed(to, "todo");
     paintTasks(box.querySelector(".dy-tasks"));
     tell(to, "에 복제했어요.");
