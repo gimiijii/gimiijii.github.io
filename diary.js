@@ -8,7 +8,7 @@
   var space = document.getElementById("space");
   var PATH = "data/diary.json";
   var DAYS = ["일", "월", "화", "수", "목", "금", "토"];
-  var PAIR = 2, TODO_LINES = 18, SPLIT = 3;      // 처음부터 보이는 줄 수 (다 쓰면 저절로 늘어납니다)
+  var PAIR = 2, TODO_LINES = 5, SPLIT = 3;      // 처음부터 보이는 줄 수 (다 쓰면 저절로 늘어납니다)
 
   // { v, days:{ "YYYY-MM-DD": { ev:[{t, k}], slots:{ "09:00":"글" }, todo:[{t, d, in}], memo:"" } }, months:{ "YYYY-MM":"글" } }
   // 일정의 k: "me"면 이지(분홍), 없으면 학교(노랑). s: 1이면 아이폰 캘린더로 이미 보낸 일정
@@ -520,7 +520,17 @@
       ul.appendChild(li);
       li.paint();
     }
-    var n = Math.max(TODO_LINES, (peek(date).todo || []).length + 1);
+    // '+ 할 일 추가': 맨 아래에 한 칸을 더하고, 커서는 끝쪽 첫 빈칸에 둡니다
+    ul.addTodo = function () {
+      var list = rec(D, date).todo, rows = rowsOf(ul).length, at;
+      while (list.length <= rows) list.push({ t: "" });
+      at = list.length;
+      while (at > 0 && !has(list[at - 1].t) && !list[at - 1].in) at--;
+      redraw(at);
+      paintFold();
+    };
+    var now = peek(date).todo || [], tail = now[now.length - 1];
+    var n = Math.max(TODO_LINES, now.length + (tail && (has(tail.t) || tail.in) ? 1 : 0));
     for (var i = 0; i < n; i++) add(i);
     return ul;
   }
@@ -867,6 +877,12 @@
     note.hidden = true; note.setAttribute("role", "status");
     right.appendChild(note);
     right.appendChild(todoLines(date));
+    if (canEdit()) {
+      var plus = el("div", "dy-add"), pb = button("+ 할 일 추가", "dy-add-btn", function () { box.querySelector(".dy-todo").addTodo(); });
+      plus.addEventListener("mousedown", function (e) { e.preventDefault(); });
+      plus.appendChild(pb);
+      right.appendChild(plus);
+    }
     var memo = el("div", "dy-memo");
     memo.appendChild(el("h3", null, "메모"));
     memo.appendChild(area(r.memo, "메모", function (v) { rec(D, date).memo = v; changed(date, "memo"); }));
