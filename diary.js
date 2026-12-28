@@ -978,13 +978,38 @@
     }
   }
   /* 새 버전이 올라오면 알려 주는 단추 (화면을 다시 볼 때와 1분마다 확인) */
-  var MINE = (document.currentScript.src.match(/v=(\d+)/) || [])[1], fresh = false;
+  var MINE = "1228205917", fresh = false;   // 이 파일의 버전 (올릴 때마다 sw.js와 함께 바뀝니다)
+  var sw = navigator.serviceWorker, hadOld = !!(sw && sw.controller);
+  function idle() {
+    return !Object.keys(dirty).length && !saving && !pop && !writing() && !box.querySelector(".dy-ask")
+      && !Array.prototype.some.call(document.querySelectorAll("input[type=password], input[type=text]"), function (i) { return i.value; });
+  }
+  // 새 파일을 모두 받아 두었을 때 불립니다. 쓰는 중이 아니면 바로 새 화면으로 바꾸고, 쓰는 중이면 단추로 알립니다.
+  if (sw) sw.addEventListener("controllerchange", function () {
+    if (!hadOld) { hadOld = true; return; }
+    // 받아 둔 파일에 내 버전이 그대로 있으면 이미 최신 화면입니다
+    caches.match("diary.js?v=" + MINE).then(function (hit) { if (!hit) { fresh = true; swap(""); } }).catch(function () {});
+  });
+  // 버전마다 한 번만 저절로 바꾸고, 그 밖에는 단추로 알립니다
+  function swap(v) {
+    var done = null;
+    try { done = sessionStorage.getItem("dy-swap"); } catch (e) {}
+    if (idle() && !(v && done === v)) {
+      try { sessionStorage.setItem("dy-swap", v); } catch (e) {}
+      location.reload();
+    } else paintNew();
+  }
   async function lookForNew() {
     if (document.hidden || fresh || !MINE) return;
     try {
       var t = await (await fetch("sw.js", { cache: "no-store" })).text();
       var v = (t.match(/var V = "(\d+)"/) || [])[1];
-      if (v && Number(v) > Number(MINE)) { fresh = true; paintNew(); }
+      if (!v || Number(v) <= Number(MINE)) return;
+      fresh = true;
+      // 새 파일이 이미 다 받아져 있으면 바로 바꿉니다
+      if (window.caches && await caches.match("diary.js?v=" + v)) { swap(v); return; }
+      paintNew();
+      if (sw) sw.getRegistration().then(function (g) { if (g) g.update(); }).catch(function () {});
     } catch (e) {}
   }
   function paintNew() {
@@ -992,6 +1017,7 @@
     if (!fresh || !bar || bar.querySelector(".dy-new")) return;
     bar.insertBefore(button("새 버전이 나왔어요 · 새로고침", "btn small dy-new", async function () { flush(); while (saving) await new Promise(function (r) { setTimeout(r, 100); }); location.reload(); }), statusEl);
   }
+  setTimeout(lookForNew, 3000);
   setInterval(lookForNew, 60000);
   document.addEventListener("visibilitychange", lookForNew);
 
