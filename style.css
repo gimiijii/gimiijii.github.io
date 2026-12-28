@@ -884,3 +884,5 @@ footer.foot { max-width: 1120px; margin: 0 auto; padding: 0 20px 40px; color: va
   .dy-todo li.small { padding-left: 40px; }
   .dy-todo .dy-x { width: 26px; }
 }
+.dy-todo .dy-prog { min-width: 28px; text-align: center; }
+.dy-todo li.small .dy-prog { display: none; }

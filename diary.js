@@ -532,6 +532,7 @@
           rec(D, date).todo.splice(i, n); touch(); redraw();
         }, name + " 지우기");
         li.appendChild(x);
+        li.insertBefore(prog, x);   // 진행 표시는 그림 단추들 뒤, 지우기 앞
       }
       ul.appendChild(li);
       li.paint();
