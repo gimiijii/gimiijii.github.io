@@ -855,3 +855,4 @@ footer.foot { max-width: 1120px; margin: 0 auto; padding: 0 20px 40px; color: va
 .dy-lines li.filled .dy-split { visibility: visible; }
 .dy-x.sure { width: auto; padding: 0 6px; font-size: 0.8rem; font-weight: 600; color: var(--danger); }
 @media (max-width: 700px) { .dy-todo li.small { padding-left: 24px; } .dy-todo li.small .dy-in { font-size: 16px; } }
+.dy-todo li.small .dy-x { visibility: visible; }
