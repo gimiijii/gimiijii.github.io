@@ -819,3 +819,28 @@ footer.foot { max-width: 1120px; margin: 0 auto; padding: 0 20px 40px; color: va
 .dy-lines li.me:focus-within { background: #ffeaf1; }
 .dy-lines li.me:focus-within .dy-kind { background: #ffb9d0; }
 @media (prefers-color-scheme: dark) { .dy-lines li.me:focus-within { background: #3b1a27; } .dy-lines li.me:focus-within .dy-kind { background: var(--me); } }
+.dy-add { display: flex; gap: 8px; margin-top: 12px; }
+.dy-add-btn { flex: 1; font: inherit; font-size: 0.92rem; font-weight: 600; min-height: 40px; border: 0; border-radius: 10px; background: #ffe98a; color: #2b240c; cursor: pointer; }
+.dy-add-btn.me { background: var(--me); color: var(--me-ink); }
+.dy-add-btn:hover { filter: brightness(0.97); }
+
+/* 일별 왼쪽: 이달 일정 모아보기 */
+.dy-only { display: flex; gap: 6px; margin: 2px 0 14px; }
+.dy-only button { font: inherit; font-size: 0.9rem; font-weight: 600; min-height: 34px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted); cursor: pointer; }
+.dy-only button[aria-pressed="true"] { background: var(--sun); border-color: transparent; color: var(--on-sun); }
+.dy-only button.me[aria-pressed="true"] { background: var(--me); color: var(--me-ink); }
+.dy-days { list-style: none; margin: 0; padding: 0; }
+.dy-days li { display: flex; gap: 12px; padding: 10px 6px; border-top: 1px solid var(--line); }
+.dy-days li.on { background: var(--bg); box-shadow: inset 3px 0 0 var(--accent-line); }
+.dy-day { flex: none; width: 46px; font: inherit; color: var(--ink); background: none; border: 0; border-radius: 8px; padding: 0; cursor: pointer; display: flex; flex-direction: column; align-items: center; line-height: 1.3; }
+.dy-day:hover { background: var(--accent-soft); }
+.dy-day strong { font-size: 1.15rem; min-width: 30px; border-radius: 999px; }
+.dy-day span { font-size: 0.78rem; color: var(--muted); }
+.dy-day .sun { color: var(--danger); }
+.dy-day .sat { color: #2f6fb5; }
+.dy-days li.today strong { background: var(--sun); color: var(--on-sun); }
+.dy-day-items { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; justify-content: center; }
+.dy-day-items .dy-chip { font-size: 0.93rem; padding: 4px 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (prefers-color-scheme: dark) { .dy-day .sat { color: #8dbcf0; } }
+/* 핸드폰: 그날 적는 쪽을 먼저, 모아보기는 아래에 */
+@media (max-width: 900px) { .dy-agenda { order: 2; } }

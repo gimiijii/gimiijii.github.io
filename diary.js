@@ -1,5 +1,5 @@
 /* 예지의 업무 일지
-   월별: 달력에서 날짜를 눌러 일정을 적습니다. 일별: 시간 칸·일정·할 일·메모를 적습니다.
+   월별: 달력에서 날짜를 눌러 일정을 적습니다. 일별: 일정·할 일·메모를 적고 이달 일정을 모아 봅니다.
    내용은 잠긴 카테고리와 같은 비밀번호 열쇠로 암호화해서 data/diary.json 에 저장합니다. */
 (function () {
   "use strict";
@@ -8,16 +8,14 @@
   var space = document.getElementById("space");
   var PATH = "data/diary.json";
   var DAYS = ["일", "월", "화", "수", "목", "금", "토"];
-  var FIRST = 7, LAST = 22;               // 시간 칸: 07:00 ~ 21:30, 30분마다
-  var EV_LINES = 6, TODO_LINES = 18;      // 처음부터 보이는 줄 수 (다 쓰면 저절로 늘어납니다)
-  var SLOTS = [];
-  for (var h = FIRST; h < LAST; h++) SLOTS.push(pad(h) + ":00", pad(h) + ":30");
+  var EV_LINES = 8, TODO_LINES = 18;      // 처음부터 보이는 줄 수 (다 쓰면 저절로 늘어납니다)
 
   // { v, days:{ "YYYY-MM-DD": { ev:[{t, k}], slots:{ "09:00":"글" }, todo:[{t,d}], memo:"" } }, months:{ "YYYY-MM":"글" } }
   // 일정의 k: "me"면 이지(분홍), 없으면 학교(노랑). s: 1이면 아이폰 캘린더로 이미 보낸 일정
   var D = null, sha = null;
   var view = "month", day = today();
   var dirty = {}, timer = null, saving = false, again = false, late = false;
+  var only = "all";                       // 일정 모아보기: all | school | me
   var statusEl = null, gridEl = null, pop = null, state = ["", ""];
 
   /* ---------- 작은 도구 ---------- */
@@ -179,8 +177,9 @@
       while (list.length <= i) list.push({ t: "" });
       return list[i];
     }
-    function add(i) {
-      var it = (peek(date)[part] || [])[i] || { t: "" };
+    // kind: 새로 생기는 빈 줄의 색 ("me"면 이지)
+    function add(i, kind0) {
+      var it = (peek(date)[part] || [])[i] || { t: "", k: kind0 };
       var li = el("li", it.d ? "done" : "");
       if (part === "todo") {
         var cb = el("input", "dy-check");
@@ -191,7 +190,7 @@
       } else {
         var kind = button("", "dy-kind", function () {
           var x = put(i);
-          if (x.k === "me") delete x.k; else x.k = "me";
+          if (li.classList.contains("me")) delete x.k; else x.k = "me";
           paintKind(x.k);
           if (has(x.t)) touch();
           li.querySelector(".dy-in").focus({ preventScroll: true });   // 바로 이어서 적을 수 있게
@@ -202,13 +201,17 @@
           li.classList.toggle("me", k === "me");
           kind.setAttribute("aria-label", (i + 1) + "번째 일정: " + (k === "me" ? "이지, 누르면 학교로" : "학교, 누르면 이지로") + " 바꾸기");
         };
+        li.setKind = paintKind;
         kind.disabled = !canEdit();
         paintKind(it.k);
         li.appendChild(kind);
       }
       var a = area(it.t, (i + 1) + "번째 " + name, function (v) {
-        var x = put(i); x.t = v; if (part === "ev") delete x.s; li.classList.toggle("filled", has(v)); touch();
-        if (has(v) && i === ul.children.length - 1) add(i + 1);
+        var x = put(i), me = li.classList.contains("me");
+        x.t = v;
+        if (part === "ev") { delete x.s; if (me) x.k = "me"; else delete x.k; }
+        li.classList.toggle("filled", has(v)); touch();
+        if (has(v) && i === ul.children.length - 1) add(i + 1, me ? "me" : "");
       }, true);
       li.appendChild(a);
       li.classList.toggle("filled", has(it.t));
@@ -221,6 +224,16 @@
     }
     var n = Math.max(min, (peek(date)[part] || []).length + 1);
     for (var i = 0; i < n; i++) add(i);
+    ul.addLine = function (kind) {
+      // 맨 끝에 저절로 생긴 빈 줄이 있으면 그 줄을 먼저 씁니다.
+      var end = ul.lastChild, a = end && end.querySelector(".dy-in");
+      var same = end && end.classList.contains("me") === (kind === "me");
+      if (end && !has(a.value) && !end.byHand && !(same && ul.contains(document.activeElement) && document.activeElement === a)) end.setKind(kind);
+      else add(ul.children.length, kind);
+      ul.lastChild.byHand = true;
+      ul.lastChild.querySelector(".dy-in").focus({ preventScroll: true });
+      ul.lastChild.scrollIntoView({ block: "nearest" });
+    };
     return ul;
   }
   function growAll(root) { Array.prototype.forEach.call(root.querySelectorAll(".dy-in"), grow); }
@@ -320,7 +333,7 @@
     Object.keys(r.slots || {}).sort().forEach(function (s) { if (has(r.slots[s])) list.push(["time", r.slots[s], s]); });
     (r.todo || []).forEach(function (x) { if (has(x.t)) list.push([x.d ? "todo done" : "todo", x.t]); });
     if (has(r.memo)) list.push(["memo", r.memo.trim().split("\n")[0]]);
-    var MAX = 4;
+    var MAX = 6;
     list.slice(0, list.length > MAX ? MAX - 1 : MAX).forEach(function (x) {
       var n = el("span", "dy-chip " + x[0]);
       if (x[2]) n.appendChild(el("b", null, x[2]));
@@ -346,12 +359,18 @@
     head.appendChild(el("strong", null, label(date)));
     head.appendChild(button("×", "dy-close", function () { closePop(); }, "닫기"));
     pop.appendChild(head);
-    pop.appendChild(lines("ev", date, 3, "일정", function () {
+    pop.appendChild(lines("ev", date, 1, "일정", function () {
       paintGrid();
       var now = gridEl.querySelector('[data-date="' + date + '"]');
       if (now) now.classList.add("picked");
       setTimeout(fitPop, 0);
     }));
+    var more = el("div", "dy-add");
+    [["", "+ 학교"], ["me", "+ 이지"]].forEach(function (k) {
+      more.appendChild(button(k[1], "dy-add-btn " + k[0], function () { pop.querySelector(".dy-ev").addLine(k[0]); fitPop(); }, k[1].slice(2) + " 일정 한 줄 추가"));
+    });
+    more.addEventListener("mousedown", function (e) { e.preventDefault(); });
+    pop.appendChild(more);
     pop.appendChild(button("하루 페이지에 자세히 적기", "btn ghost small", function () { go("day", date); }));
     box.appendChild(pop);
     growAll(pop);
@@ -449,21 +468,57 @@
       : "아이폰 사파리에서 누르면 캘린더에 바로 추가할 수 있어요. 컴퓨터에서는 캘린더 파일로 내려받습니다."));
   }
 
+  /* 이달 일정을 날짜별로 모아 보기 (날짜를 누르면 그날로) */
+  function paintAgenda(left) {
+    left.textContent = "";
+    var month = day.slice(0, 7);
+    left.appendChild(el("h3", null, Number(month.slice(5)) + "월 일정 모아보기"));
+    var pick = el("div", "dy-only");
+    [["all", "전부"], ["school", "학교"], ["me", "이지"]].forEach(function (k) {
+      var b = button(k[1] + " " + monthEvents(month, k[0], true).length, k[0], function () { only = k[0]; paintAgenda(left); });
+      b.setAttribute("aria-pressed", String(only === k[0]));
+      pick.appendChild(b);
+    });
+    left.appendChild(pick);
+    var list = monthEvents(month, only, true);
+    if (!list.length) { left.appendChild(el("p", "dy-status", "모아 볼 일정이 아직 없어요.")); return; }
+    var ul = el("ul", "dy-days"), last = null, items = null;
+    list.forEach(function (e) {
+      if (e.date !== last) {
+        last = e.date;
+        var d = parse(e.date), li = el("li", (e.date === day ? "on" : "") + (e.date === today() ? " today" : ""));
+        var b = button("", "dy-day", function () { go("day", e.date); }, label(e.date) + " 열기");
+        b.appendChild(el("strong", d.getDay() === 0 ? "sun" : d.getDay() === 6 ? "sat" : "", d.getDate()));
+        b.appendChild(el("span", null, DAYS[d.getDay()]));
+        items = el("div", "dy-day-items");
+        li.appendChild(b); li.appendChild(items); ul.appendChild(li);
+      }
+      items.appendChild(el("span", "dy-chip ev" + (e.x.k === "me" ? " me" : ""), e.x.t));
+    });
+    left.appendChild(ul);
+  }
+
   function dayPages() {
     var date = day, r = peek(date);
     var spread = el("div", "dy-spread");
     var left = el("section", "dy-page"), right = el("section", "dy-page");
-    left.appendChild(el("h3", null, "시간별 기록"));
-    var ul = el("ul", "dy-lines dy-slots");
-    SLOTS.forEach(function (s) {
-      var li = el("li", s.slice(3) === "00" ? "hour" : "half");
-      li.appendChild(el("span", "dy-time", s));
-      li.appendChild(area((r.slots || {})[s], s + " 기록", function (v) { rec(D, date).slots[s] = v; changed(date, "slots", s); }, true));
-      ul.appendChild(li);
-    });
-    left.appendChild(ul);
+    left.classList.add("dy-agenda");
+    paintAgenda(left);
     right.appendChild(el("h3", null, "일정"));
-    right.appendChild(lines("ev", date, EV_LINES, "일정"));
+    right.appendChild(lines("ev", date, EV_LINES, "일정", function () { paintAgenda(left); }));
+    // 예전에 시간 칸에 적어 둔 글이 있는 날에만 그 줄을 보여 줍니다.
+    var old = Object.keys(r.slots || {}).filter(function (s) { return has(r.slots[s]); }).sort();
+    if (old.length) {
+      right.appendChild(el("h3", null, "시간별로 적어 둔 기록"));
+      var ul = el("ul", "dy-lines dy-slots");
+      old.forEach(function (s) {
+        var li = el("li");
+        li.appendChild(el("span", "dy-time", s));
+        li.appendChild(area(r.slots[s], s + " 기록", function (v) { rec(D, date).slots[s] = v; changed(date, "slots", s); }, true));
+        ul.appendChild(li);
+      });
+      right.appendChild(ul);
+    }
     right.appendChild(el("h3", null, "할 일"));
     right.appendChild(lines("todo", date, TODO_LINES, "할 일"));
     var memo = el("div", "dy-memo");
