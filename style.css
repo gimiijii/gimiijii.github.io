@@ -886,3 +886,61 @@ footer.foot { max-width: 1120px; margin: 0 auto; padding: 0 20px 40px; color: va
 }
 .dy-todo .dy-prog { min-width: 28px; text-align: center; }
 .dy-todo li.small .dy-prog { display: none; }
+
+/* 업무 일지를 노트북 한 화면에 */
+@media (min-width: 901px) {
+  .wrap:has(> .diary:not([hidden])) { padding: 14px 24px 14px; gap: 8px; }
+  .wrap:has(> .diary:not([hidden])) .head h1 { font-size: 1.2rem; }
+  .wrap:has(> .diary:not([hidden])) + .foot { display: none; }
+  .diary { gap: 8px; }
+  .diary h3 { font-size: 0.95rem; margin-bottom: 2px; }
+  .dy-title { font-size: 1.2rem; }
+  .dy-bar .att-nav { width: 32px; height: 32px; }
+  .dy-switch button { padding: 3px 16px; font-size: 0.9rem; }
+  .dy-tab { padding: 2px 0; font-size: 0.84rem; }
+  .dy-page { padding: 12px 18px; }
+
+  .dy-spread > .dy-page { overflow-y: auto; scrollbar-width: thin; min-height: 0; }
+  .dy-lines li { min-height: 31px; }
+  .dy-in { font-size: 0.92rem; line-height: 20px; padding: 5px 4px; }
+  .dy-kind { height: 23px; margin-top: 4px; }
+  .dy-check { width: 16px; height: 16px; margin-top: 7px; }
+  .dy-x, .dy-todo .dy-split, .dy-tri { height: 30px; }
+  .dy-todo li.small .dy-check { width: 14px; height: 14px; margin-top: 8px; }
+  .dy-prog, .dy-task .dy-prog { line-height: 30px; }
+  .dy-add { margin-top: 7px; }
+  .dy-add-btn { min-height: 30px; font-size: 0.88rem; border-radius: 8px; }
+  .dy-todo-head { margin: 10px 0 2px; }
+  .dy-todo-head .btn, .dy-legend .btn, .dy-bar .btn { padding-top: 3px; padding-bottom: 3px; }
+  .dy-spread .dy-memo { margin-top: 10px; }
+  .dy-memo .dy-in { min-height: 84px; line-height: 28px; padding: 0 4px; background: repeating-linear-gradient(transparent 0 27px, var(--line) 27px 28px); }
+
+  .dy-only { margin: 0 0 6px; }
+  .dy-only button { min-height: 27px; font-size: 0.84rem; padding: 0 11px; }
+  .dy-days li { padding: 5px 4px; }
+  .dy-day { display: flex; flex-direction: row; justify-content: center; align-items: baseline; gap: 4px; align-self: flex-start; }
+  .dy-day strong { font-size: 1rem; min-width: 26px; }
+  .dy-day-items .dy-chip { font-size: 0.87rem; padding: 2px 9px; }
+  .dy-task-text { padding: 2px 0; font-size: 0.9rem; }
+  .dy-task .dy-check { margin-top: 5px; }
+  .dy-task .dy-prog { line-height: 26px; }
+  /* 왼쪽: 일정과 큰 할 일을 위아래 반반으로, 길면 각자 안에서 넘겨 봅니다 */
+  .dy-spread > .dy-agenda { display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+  .dy-plans, .dy-tasks { flex: 1 1 0; min-height: 0; margin: 0; overflow-y: auto; scrollbar-width: thin; }
+  .dy-tasks { border-top: 1px solid var(--line); padding-top: 8px; }
+  .dy-plans .dy-day-items { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; }
+
+  /* 월별: 메모는 달력 오른쪽에 */
+  .dy-month { display: grid; grid-template-columns: minmax(0, 1fr) 210px; gap: 18px; }
+  .dy-cal { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .dy-legend { margin-bottom: 4px; }
+  .dy-week span { padding-bottom: 3px; }
+  .dy-grid { flex: 1; min-height: 0; }
+  .dy-month .dy-cell { min-height: 0; overflow: hidden; padding: 2px 4px; gap: 1px; }
+  .dy-month .dy-num, .dy-month .dy-plus { height: 20px; min-width: 24px; font-size: 0.84rem; }
+  .dy-month .dy-chip { flex: none; font-size: 0.76rem; line-height: 17px; padding: 0 6px; }
+  .dy-month .dy-more { line-height: 16px; font-size: 0.72rem; }
+  .dy-month .dy-memo { margin-top: 0; min-height: 0; }
+  .dy-month .dy-memo .dy-in { flex: 1; overflow-y: auto; }
+  .dy-send { padding: 10px; gap: 6px; margin-bottom: 8px; }
+}

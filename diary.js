@@ -20,6 +20,7 @@
   var dirty = {}, timer = null, saving = false, again = false, late = false;
   var left = false;                       // 큰 할 일 모아보기: 남은 것만
   var only = "all";                       // 일정 모아보기: all | school | me
+  var cellMax = 6;                        // 달력 한 칸에 보여 줄 줄 수
   var statusEl = null, gridEl = null, pop = null, state = ["", ""];
 
   /* ---------- 작은 도구 ---------- */
@@ -449,7 +450,9 @@
     function redraw(at) {
       var fresh = todoLines(date);
       ul.replaceWith(fresh); growAll(fresh);
-      if (at !== undefined && fresh.children[at]) fresh.children[at].querySelector(".dy-in").focus({ preventScroll: true });
+      if (at === undefined || !fresh.children[at]) return;
+      fresh.children[at].querySelector(".dy-in").focus({ preventScroll: true });
+      fresh.children[at].scrollIntoView({ block: "nearest" });
     }
     function insertSmall(at) {
       var t = rec(D, date).todo;
@@ -599,29 +602,43 @@
     book.appendChild(tabs);
     book.appendChild(monthly ? monthPage(y, m) : dayPages());
     box.appendChild(book);
-    growAll(book); paintFold();
+    fitBook(); growAll(book); paintFold();
+    requestAnimationFrame(toDay);
   }
 
+  /* 컴퓨터에서는 노트가 화면 아래 끝에 딱 맞게 들어옵니다. 내용이 더 길면 노트 안에서 넘겨 봅니다. */
+  function wide() { return window.innerWidth > 900; }
+  function fitBook() {
+    var page = box.querySelector(".dy-spread, .dy-month");
+    if (!page) return;
+    var top = page.getBoundingClientRect().top + window.scrollY;
+    page.style.height = wide() ? Math.max(440, window.innerHeight - top - 14) + "px" : "";
+    if (view === "month") paintGrid();
+  }
+  window.addEventListener("resize", function () { if (D && !pop) fitBook(); });
+
   function monthPage(y, m) {
-    var page = el("div", "dy-page dy-month");
+    var page = el("div", "dy-page dy-month"), cal = el("div", "dy-cal");
+    page.appendChild(cal);
     var key0 = el("div", "dy-legend"), send = el("div", "dy-send");
     send.hidden = true;
     var sendBtn = button("아이폰 캘린더로 보내기", "btn ghost small", function () {
       send.hidden = !send.hidden;
       sendBtn.setAttribute("aria-expanded", String(!send.hidden));
       if (!send.hidden) paintSend(send, y + "-" + pad(m + 1), false);
+      paintGrid();
     });
     sendBtn.setAttribute("aria-expanded", "false");
     key0.appendChild(sendBtn);
     key0.appendChild(el("span", "", "학교"));
     key0.appendChild(el("span", "me", "이지"));
-    page.appendChild(key0);
-    page.appendChild(send);
+    cal.appendChild(key0);
+    cal.appendChild(send);
     var week = el("div", "dy-week");
     DAYS.forEach(function (n, i) { week.appendChild(el("span", i === 0 ? "sun" : i === 6 ? "sat" : "", n)); });
-    page.appendChild(week);
+    cal.appendChild(week);
     gridEl = el("div", "dy-grid");
-    page.appendChild(gridEl);
+    cal.appendChild(gridEl);
     paintGrid();
     var key = y + "-" + pad(m + 1);
     var memo = el("div", "dy-memo");
@@ -635,6 +652,10 @@
     gridEl.textContent = "";
     var d = parse(day), m = d.getMonth();
     var first = new Date(d.getFullYear(), m, 1);
+    // 칸 높이에 들어가는 만큼만 보여 주고 나머지는 '+n개'로 줄입니다.
+    var weeks = Math.ceil((first.getDay() + new Date(d.getFullYear(), m + 1, 0).getDate()) / 7);
+    gridEl.style.gridTemplateRows = wide() ? "repeat(" + weeks + ", minmax(0, 1fr))" : "";
+    cellMax = wide() && gridEl.isConnected ? Math.max(1, Math.floor((gridEl.clientHeight / weeks - 25) / 18)) : 6;
     var count = Math.ceil((first.getDay() + new Date(d.getFullYear(), m + 1, 0).getDate()) / 7) * 7;
     var cur = shift(iso(first), -first.getDay());
     for (var i = 0; i < count; i++, cur = shift(cur, 1)) gridEl.appendChild(cell(cur, parse(cur).getMonth() !== m));
@@ -656,14 +677,14 @@
       list.push([x.d ? "todo done" : "todo", x.t + (n.length ? " " + n.filter(function (k) { return k.d; }).length + "/" + n.length : "")]);
     });
     if (has(r.memo)) list.push(["memo", r.memo.trim().split("\n")[0]]);
-    var MAX = 6;
-    list.slice(0, list.length > MAX ? MAX - 1 : MAX).forEach(function (x) {
+    var MAX = cellMax;
+    list.slice(0, list.length > MAX ? Math.max(1, MAX - 1) : MAX).forEach(function (x) {
       var n = el("span", "dy-chip " + x[0]);
       if (x[2]) n.appendChild(el("b", null, x[2]));
       n.appendChild(document.createTextNode(x[1]));
       c.appendChild(n);
     });
-    if (list.length > MAX) c.appendChild(el("span", "dy-more", "+" + (list.length - MAX + 1) + "개"));
+    if (list.length > MAX) c.appendChild(el("span", "dy-more", "+" + (list.length - Math.max(1, MAX - 1)) + "개"));
     c.addEventListener("click", function () { if (canEdit()) openPop(date); else go("day", date); });
     return c;
   }
@@ -788,7 +809,18 @@
   }
 
   /* 이달 일정을 날짜별로 모아 보기 (날짜를 누르면 그날로) */
+  // 다시 그려도 넘겨 보던 자리를 지킵니다
+  function keepScroll(node) { var y = node.scrollTop; requestAnimationFrame(function () { node.scrollTop = y; }); }
+  // 모아보기를 고른 날짜(없으면 그 앞 날짜)가 보이는 자리로 넘깁니다
+  function toDay() {
+    if (!wide()) return;
+    Array.prototype.forEach.call(box.querySelectorAll(".dy-plans, .dy-tasks"), function (root) {
+      var at = Array.prototype.filter.call(root.querySelectorAll(".dy-days > li"), function (li) { return li.dataset.date <= day; }).pop();
+      if (at) root.scrollTop += at.getBoundingClientRect().bottom - root.getBoundingClientRect().bottom + 6;
+    });
+  }
   function paintAgenda(left) {
+    keepScroll(left);
     left.textContent = "";
     var month = day.slice(0, 7);
     left.appendChild(el("h3", null, Number(month.slice(5)) + "월 일정 모아보기"));
@@ -812,6 +844,7 @@
   // 모아보기의 하루 줄: 왼쪽에 날짜 단추, 오른쪽에 내용 칸
   function dayRow(ul, date) {
     var d = parse(date), li = el("li", (date === day ? "on" : "") + (date === today() ? " today" : ""));
+    li.dataset.date = date;
     var b = button("", "dy-day", function () { go("day", date); }, label(date) + " 열기");
     b.appendChild(el("strong", d.getDay() === 0 ? "sun" : d.getDay() === 6 ? "sat" : "", d.getDate()));
     b.appendChild(el("span", null, DAYS[d.getDay()]));
@@ -822,6 +855,7 @@
   /* 이달의 큰 할 일을 날짜별로 모아 보기 (여기서 바로 체크할 수 있습니다) */
   function paintTasks(root) {
     if (!root) return;
+    keepScroll(root);
     root.textContent = "";
     var month = day.slice(0, 7), all = [];
     Object.keys(D.days).sort().forEach(function (date) {
@@ -863,7 +897,7 @@
     var spread = el("div", "dy-spread");
     var left = el("section", "dy-page"), right = el("section", "dy-page");
     left.classList.add("dy-agenda");
-    var plans = el("div"), tasks = el("div", "dy-tasks");
+    var plans = el("div", "dy-plans"), tasks = el("div", "dy-tasks");
     left.appendChild(plans); left.appendChild(tasks);
     paintAgenda(plans); paintTasks(tasks);
     right.appendChild(el("h3", null, "일정"));
