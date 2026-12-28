@@ -12,9 +12,11 @@
 
   // { v, days:{ "YYYY-MM-DD": { ev:[{t, k}], slots:{ "09:00":"글" }, todo:[{t, d, in}], memo:"" } }, months:{ "YYYY-MM":"글" } }
   // 일정의 k: "me"면 이지(분홍), 없으면 학교(노랑). s: 1이면 아이폰 캘린더로 이미 보낸 일정
-  // 할 일의 in: 1이면 바로 위 큰 할 일에 딸린 작은 할 일
+  // 할 일의 in: 1이면 바로 위 큰 할 일에 딸린 작은 할 일. c: 1이면 작은 할 일을 숨긴 큰 할 일
   var D = null, sha = null;
   var view = "month", day = today();
+  var last = null;                        // 저장소에 있는 것으로 아는 마지막 내용
+  var layers = [];                        // 화면에 아직 안 섞은 다른 기기의 내용: { s: 갈라지기 전, r: 다른 기기가 저장한 것 }
   var dirty = {}, timer = null, saving = false, again = false, late = false;
   var left = false;                       // 큰 할 일 모아보기: 남은 것만
   var only = "all";                       // 일정 모아보기: all | school | me
@@ -102,18 +104,57 @@
     timer = setTimeout(save, 1500);
   }
   function flush() { if (Object.keys(dirty).length) { clearTimeout(timer); save(); } }
-  // 다른 기기에서 먼저 저장했다면 그쪽 내용 위에 여기서 바꾼 칸만 얹습니다.
-  function mergeInto(remote, keys) {
-    var out = normalize(remote);
-    keys.forEach(function (key) {
-      var k = key.split("|");
-      if (k[1] === "month") { out.months[k[0]] = D.months[k[0]] || ""; return; }
-      var mine = rec(D, k[0]), to = rec(out, k[0]);
-      if (k[1] === "slots") to.slots[k[2]] = mine.slots[k[2]] || "";
-      else to[k[1]] = mine[k[1]];
+  /* 두 기기에서 함께 적어도 어느 쪽 글도 사라지지 않게 합칩니다.
+     s: 갈라지기 전 내용, m: 이 화면의 내용, r: 다른 기기가 저장한 내용 */
+  function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+  function mergeText(s, m, r) {
+    s = s || ""; m = m || ""; r = r || "";
+    if (r === s || r === m) return m;
+    if (m === s) return r;
+    return m + "\n" + r;
+  }
+  function mergeList(s, m, r) {
+    s = s || []; m = m || []; r = r || [];
+    if (same(r, s) || same(r, m)) return m;
+    if (same(m, s)) return r;
+    function find(list, x) { for (var i = 0; i < list.length; i++) if (list[i].t === x.t && !list[i].in === !x.in) return i; return -1; }
+    var out = [];
+    m.forEach(function (x) {
+      var i = find(s, x), j = find(r, x);
+      if (has(x.t) && i >= 0 && same(s[i], x)) { if (j >= 0) out.push(r[j]); return; }   // 여기서 안 고친 줄은 저쪽을 따릅니다 (저쪽에서 지웠으면 뺍니다)
+      out.push(x);
+    });
+    r.forEach(function (x, n) {
+      if (!has(x.t) || find(s, x) >= 0 || find(m, x) >= 0) return;
+      var at = n ? find(out, r[n - 1]) : -1;
+      if (at >= 0) out.splice(at + 1, 0, x); else out.push(x);
     });
     return out;
   }
+  function merge(s, m, r) {
+    if (same(r, s)) return m;
+    var out = { v: 1, days: {}, months: {} };
+    function keys(a, b) { return Object.keys(Object.assign({}, a, b)); }
+    keys(m.days, r.days).forEach(function (k) {
+      var S = s.days[k] || {}, M = m.days[k] || {}, R = r.days[k] || {}, o = {}, slots = {};
+      var ev = mergeList(S.ev, M.ev, R.ev), todo = mergeList(S.todo, M.todo, R.todo), memo = mergeText(S.memo, M.memo, R.memo);
+      keys(M.slots, R.slots).forEach(function (t) {
+        var v = mergeText((S.slots || {})[t], (M.slots || {})[t], (R.slots || {})[t]);
+        if (has(v)) slots[t] = v;
+      });
+      if (ev.length) o.ev = ev;
+      if (todo.length) o.todo = todo;
+      if (Object.keys(slots).length) o.slots = slots;
+      if (has(memo)) o.memo = memo;
+      if (Object.keys(o).length) out.days[k] = o;
+    });
+    keys(m.months, r.months).forEach(function (k) {
+      var v = mergeText(s.months[k], m.months[k], r.months[k]);
+      if (has(v)) out.months[k] = v;
+    });
+    return out;
+  }
+  function copy(o) { return JSON.parse(JSON.stringify(o)); }
   async function save() {
     if (!D) return;
     if (saving) { again = true; return; }
@@ -124,16 +165,21 @@
     status("저장하는 중…", "");
     try {
       for (var tries = 0; ; tries++) {
-        try { sha = await window.EZSPACE.writeSealed(PATH, packed(), sha); break; }
+        var mine = copy(packed()), out = copy(layers.reduce(function (m, l) { return merge(l.s, m, l.r); }, mine));
+        try { sha = await window.EZSPACE.writeSealed(PATH, out, sha); break; }
         catch (e) {
           if (!e || e.message !== "conflict" || tries > 2) throw e;
-          var remote = await window.EZSPACE.readSealed(PATH);
+          var f = await window.EZSPACE.readSealed(PATH);
           if (!D) return;
-          D = mergeInto(remote && remote.data, Object.keys(sent).concat(Object.keys(dirty)));
-          sha = remote && remote.sha;
-          late = true;
+          sha = f && f.sha;
+          var theirs = normalize(f && f.data);
+          layers.push({ s: last, r: theirs });
+          last = theirs;
         }
       }
+      if (!D) return;
+      last = out;
+      if (same(out, mine)) layers = []; else late = true;   // 저쪽 글이 섞였으면 글 쓰기를 마친 뒤 화면에 보여 줍니다
       var t = new Date();
       if (!Object.keys(dirty).length) status("저장됨 " + pad(t.getHours()) + ":" + pad(t.getMinutes()), "ok");
       refreshLate();
@@ -147,7 +193,7 @@
   }
   // 다른 기기의 내용이 섞였을 때: 글을 쓰는 중이면 끊지 않고, 칸에서 나오면 화면을 새로 그립니다.
   function writing() { var a = document.activeElement; return !!a && a.tagName === "TEXTAREA"; }
-  function refreshLate() { if (late && D && !writing()) { late = false; render(); } }
+  function refreshLate() { if (late && D && !writing() && !Object.keys(dirty).length) { late = false; layers = []; D = copy(last); render(); } }
   function status(text, kind) {
     state = [text, kind];
     if (!statusEl) return;
@@ -171,7 +217,7 @@
     if (oneLine) {
       var move = function (step) {
         if (step > 0 && typeof oneLine === "function" && oneLine()) return;
-        var all = Array.prototype.slice.call(a.closest(".dy-lines").querySelectorAll(".dy-in"));
+        var all = Array.prototype.filter.call(a.closest(".dy-lines").querySelectorAll(".dy-in"), function (x) { return x.offsetParent; });
         var to = all[all.indexOf(a) + step];
         if (to) to.focus();
       };
@@ -181,7 +227,7 @@
         if (e.key !== "Enter" && !arrow) return;
         e.preventDefault();
         if (e.key === "Enter") move(1);
-        else { var all = Array.prototype.slice.call(a.closest(".dy-lines").querySelectorAll(".dy-in")), to = all[all.indexOf(a) + (e.key === "ArrowUp" ? -1 : 1)]; if (to) to.focus(); }
+        else { var all = Array.prototype.filter.call(a.closest(".dy-lines").querySelectorAll(".dy-in"), function (x) { return x.offsetParent; }), to = all[all.indexOf(a) + (e.key === "ArrowUp" ? -1 : 1)]; if (to) to.focus(); }
       });
       // 한글을 조합하던 중에 Enter를 눌러도 줄이 바뀌지 않고 다음 칸으로 갑니다.
       a.addEventListener("beforeinput", function (e) {
@@ -312,8 +358,56 @@
     for (var n = i + 1; todo[n] && todo[n].in; n++) if (has(todo[n].t)) out.push(todo[n]);
     return out;
   }
+  // 할 일 n줄을(작은 할 일까지) 다른 날의 할 일 맨 뒤로 옮깁니다.
+  function moveTodo(from, to, i, n) {
+    var a = rec(D, from).todo, b = rec(D, to).todo;
+    while (b.length && !has(b[b.length - 1].t)) b.pop();
+    a.splice(i, n).forEach(function (x) { if (has(x.t)) b.push(x); });
+    changed(from, "todo"); changed(to, "todo");
+    paintTasks(box.querySelector(".dy-tasks"));
+    var note = box.querySelector(".dy-moved");
+    note.textContent = "";
+    note.hidden = false;
+    note.appendChild(el("span", null, label(to) + "로 옮겼어요."));
+    note.appendChild(button("그날 보기", "btn ghost small", function () { go("day", to); }));
+  }
+  // 어느 날로 보낼지 묻는 줄을 after 바로 아래에 엽니다. 다시 누르면 닫힙니다.
+  function askMove(after, date, done) {
+    var open = box.querySelector(".dy-ask"), again = open && open.previousSibling === after;
+    if (open) open.remove();
+    if (again) return;
+    var ask = el(after.tagName === "LI" ? "li" : "div", "dy-ask"), pick = el("input", "att-pick");
+    pick.type = "date"; pick.value = shift(date, 1);
+    pick.setAttribute("aria-label", "옮길 날짜");
+    ask.appendChild(pick);
+    ask.appendChild(button("이 날로 옮기기", "btn small", function () {
+      if (!pick.value || pick.value === date) { pick.focus(); return; }
+      ask.remove(); done(pick.value);
+    }));
+    ask.appendChild(button("취소", "btn ghost small", function () { ask.remove(); }));
+    after.after(ask);
+  }
+  function repaint(ul) {
+    Array.prototype.forEach.call(ul.querySelectorAll(":scope > li:not(.dy-ask)"), function (li) { li.paint(); });
+    growAll(ul);
+  }
+  // 제목 옆 단추: 그날의 작은 할 일을 한 번에 숨기거나 펼칩니다
+  function parents(date) { return (peek(date).todo || []).filter(function (x, i, t) { return !x.in && smallOf(t, i).length; }); }
+  function paintFold() {
+    var b = box.querySelector(".dy-fold");
+    if (!b) return;
+    var list = parents(day);
+    b.hidden = !list.length;
+    b.textContent = list.some(function (x) { return !x.c; }) ? "작은 할 일 모두 숨기기" : "작은 할 일 모두 펼치기";
+  }
+  function foldAll() {
+    var list = parents(day), hide = list.some(function (x) { return !x.c; });
+    list.forEach(function (x) { if (hide) x.c = 1; else delete x.c; });
+    changed(day, "todo"); paintFold(); repaint(box.querySelector(".dy-todo"));
+  }
   function todoLines(date) {
     var ul = el("ul", "dy-lines dy-todo");
+    function rowsOf(u) { return u.querySelectorAll(":scope > li:not(.dy-ask)"); }
     function put(i) {
       var list = rec(D, date).todo;
       while (list.length <= i) list.push({ t: "" });
@@ -321,7 +415,7 @@
     }
     function end(i) { var t = rec(D, date).todo, n = i + 1; while (t[n] && t[n].in) n++; return n; }   // 딸린 작은 할 일 다음 자리
     function big(i) { var t = rec(D, date).todo; while (i > 0 && t[i].in) i--; return i; }
-    function touch() { changed(date, "todo"); paintTasks(box.querySelector(".dy-tasks")); }
+    function touch() { changed(date, "todo"); paintTasks(box.querySelector(".dy-tasks")); paintFold(); }
     function redraw(at) {
       var fresh = todoLines(date);
       ul.replaceWith(fresh); growAll(fresh);
@@ -336,6 +430,7 @@
     function split(i) {
       var me = put(i), t = rec(D, date).todo, first = -1;
       if (me.d) { me.d = false; touch(); }
+      if (me.c) { delete me.c; touch(); }
       for (var n = i + 1; n < end(i); n++) if (first < 0 && !has(t[n].t)) first = n;
       var at = end(i), more = at === i + 1 ? SPLIT : 1;
       while (more--) t.splice(at, 0, { t: "", in: 1 });
@@ -345,7 +440,12 @@
       var it = (peek(date).todo || [])[i] || { t: "" }, small = !!it.in;
       var name = (i + 1) + "번째 줄 " + (small ? "작은 할 일" : "할 일");
       var li = el("li", small ? "small" : "");
-      var cb = el("input", "dy-check"), prog = el("span", "dy-prog");
+      var cb = el("input", "dy-check"), prog = button("", "dy-prog dy-toggle", function () {
+        var x = put(i);
+        if (x.c) delete x.c; else x.c = 1;
+        touch();
+        repaint(ul);
+      });
       cb.type = "checkbox"; cb.disabled = !canEdit();
       cb.setAttribute("aria-label", name + " 완료");
       li.paint = function () {
@@ -354,22 +454,26 @@
         li.classList.toggle("done", !!x.d);
         li.classList.toggle("filled", has(x.t));
         var kids = small ? [] : smallOf(peek(date).todo || [], i);
-        prog.textContent = kids.length ? kids.filter(function (k) { return k.d; }).length + "/" + kids.length : "";
+        prog.textContent = kids.length ? (x.c ? "▸ " : "▾ ") + kids.filter(function (k) { return k.d; }).length + "/" + kids.length : "";
+        prog.setAttribute("aria-expanded", String(!x.c));
+        prog.setAttribute("aria-label", "작은 할 일 " + kids.length + "개 " + (x.c ? "펼치기" : "숨기기"));
+        prog.title = x.c ? "작은 할 일 펼치기" : "작은 할 일 숨기기";
+        if (small) li.hidden = !!rec(D, date).todo[big(i)].c;
       };
       cb.addEventListener("change", function () {
         put(i).d = cb.checked;
         if (small) {   // 작은 할 일을 모두 끝내면 큰 할 일도 저절로 완료됩니다
           var b = big(i), t = rec(D, date).todo;
           t[b].d = smallOf(t, b).every(function (k) { return k.d; });
-          ul.children[b].paint();
+          rowsOf(ul)[b].paint();
         }
         touch(); li.paint();
       });
       li.appendChild(cb);
       li.appendChild(area(it.t, name, function (v) {
         put(i).t = v; touch(); li.paint();
-        if (small) ul.children[big(i)].paint();
-        if (has(v) && i === ul.children.length - 1) add(i + 1);
+        if (small) rowsOf(ul)[big(i)].paint();
+        if (has(v) && i === rowsOf(ul).length - 1) add(i + 1);
       }, function () {   // Enter
         if (!small) return false;
         if (has(put(i).t)) insertSmall(i + 1);
@@ -382,7 +486,10 @@
       }));
       li.appendChild(prog);
       if (canEdit()) {
-        if (!small) li.appendChild(button("쪼개기", "dy-split", function () { split(i); }, name + "에 작은 할 일 추가"));
+        if (!small) li.appendChild(button("옮기기", "dy-split dy-move", function () {
+          askMove(li, date, function (to) { moveTodo(date, to, i, end(i) - i); redraw(); });
+        }, name + " 다른 날로 옮기기"));
+        if (!small) li.insertBefore(button("쪼개기", "dy-split", function () { split(i); }, name + "에 작은 할 일 추가"), li.lastChild);
         var x = button("×", "dy-x", function () {
           var n = small ? 1 : end(i) - i;
           if (!small && smallOf(rec(D, date).todo, i).length && !x.classList.contains("sure")) {
@@ -441,10 +548,11 @@
       if (i === m) t.setAttribute("aria-current", "true");
       tabs.appendChild(t);
     })(i);
+    paintNew();
     book.appendChild(tabs);
     book.appendChild(monthly ? monthPage(y, m) : dayPages());
     box.appendChild(book);
-    growAll(book);
+    growAll(book); paintFold();
   }
 
   function monthPage(y, m) {
@@ -527,12 +635,12 @@
     head.appendChild(el("strong", null, label(date)));
     head.appendChild(button("×", "dy-close", function () { closePop(); }, "닫기"));
     pop.appendChild(head);
-    pop.appendChild(lines("ev", date, 1, "일정", function () {
+    pop.appendChild(lines("ev", date, 0, "일정", function () {
       paintGrid();
       var now = gridEl.querySelector('[data-date="' + date + '"]');
       if (now) now.classList.add("picked");
       setTimeout(fitPop, 0);
-    }));
+    }, "", true));
     var more = addButtons(pop);
     pop.appendChild(more);
     pop.appendChild(button("하루 페이지에 자세히 적기", "btn ghost small", function () { go("day", date); }));
@@ -693,7 +801,7 @@
         e.x.d = cb.checked;
         changed(e.date, "todo");
         paintTasks(root);
-        if (e.date === day) Array.prototype.forEach.call(box.querySelectorAll(".dy-todo > li"), function (li) { li.paint(); });
+        if (e.date === day) Array.prototype.forEach.call(box.querySelectorAll(".dy-todo > li:not(.dy-ask)"), function (li) { li.paint(); });
       });
       row.appendChild(cb);
       row.appendChild(el("span", "dy-task-text", e.x.t));
@@ -727,7 +835,21 @@
       });
       right.appendChild(ul);
     }
-    right.appendChild(el("h3", null, "할 일"));
+    var th = el("div", "dy-todo-head");
+    th.appendChild(el("h3", null, "할 일"));
+    th.appendChild(button("", "btn ghost small dy-fold", foldAll));
+    if (canEdit()) th.appendChild(button("모두 다른 날로 옮기기", "btn ghost small", function () {
+      if (!(peek(date).todo || []).some(function (x) { return has(x.t); })) return;
+      askMove(th, date, function (to) {
+        moveTodo(date, to, 0, rec(D, date).todo.length);
+        var fresh = todoLines(date);
+        box.querySelector(".dy-todo").replaceWith(fresh); growAll(fresh); paintFold();
+      });
+    }));
+    right.appendChild(th);
+    var note = el("div", "dy-moved");
+    note.hidden = true; note.setAttribute("role", "status");
+    right.appendChild(note);
     right.appendChild(todoLines(date));
     var memo = el("div", "dy-memo");
     memo.appendChild(el("h3", null, "메모"));
@@ -760,16 +882,35 @@
       var f = await window.EZSPACE.readSealed(PATH);
       sha = f ? f.sha : null;
       D = normalize(f && f.data);
+      last = copy(packed()); layers = [];
       render();
     } catch (e) {
       box.textContent = "";
       box.appendChild(el("p", "dy-status error", "업무 일지를 불러오지 못했어요. 인터넷을 확인하고 새로고침해 주세요."));
     }
   }
+  /* 새 버전이 올라오면 알려 주는 단추 (화면을 다시 볼 때와 1분마다 확인) */
+  var MINE = (document.currentScript.src.match(/v=(\d+)/) || [])[1], fresh = false;
+  async function lookForNew() {
+    if (document.hidden || fresh || !MINE) return;
+    try {
+      var t = await (await fetch("sw.js", { cache: "no-store" })).text();
+      var v = (t.match(/var V = "(\d+)"/) || [])[1];
+      if (v && Number(v) > Number(MINE)) { fresh = true; paintNew(); }
+    } catch (e) {}
+  }
+  function paintNew() {
+    var bar = box.querySelector(".dy-bar");
+    if (!fresh || !bar || bar.querySelector(".dy-new")) return;
+    bar.insertBefore(button("새 버전이 나왔어요 · 새로고침", "btn small dy-new", async function () { flush(); while (saving) await new Promise(function (r) { setTimeout(r, 100); }); location.reload(); }), statusEl);
+  }
+  setInterval(lookForNew, 60000);
+  document.addEventListener("visibilitychange", lookForNew);
+
   document.addEventListener("ezspace:open", open);
   document.addEventListener("ezspace:lock", function () {
     clearTimeout(timer);
-    D = null; sha = null; dirty = {}; late = false; state = ["", ""]; pop = null;
+    D = null; sha = null; last = null; layers = []; dirty = {}; late = false; state = ["", ""]; pop = null;
     box.textContent = ""; box.hidden = true; space.hidden = false;
   });
 })();
