@@ -739,7 +739,6 @@ footer.foot { max-width: 1120px; margin: 0 auto; padding: 0 20px 40px; color: va
 .dy-chip.ev { background: var(--accent-soft); font-weight: 600; }
 .dy-chip b { color: var(--accent); font-weight: 600; margin-right: 4px; font-variant-numeric: tabular-nums; }
 .dy-chip.todo::before { content: ""; display: inline-block; width: 8px; height: 8px; border: 1.5px solid var(--muted); border-radius: 2px; margin-right: 5px; }
-.dy-chip.done { color: var(--muted); text-decoration: line-through; }
 .dy-chip.done::before { background: var(--muted); }
 .dy-chip.memo { color: var(--muted); }
 .dy-more { font-size: 0.76rem; color: var(--muted); padding: 0 6px; }
@@ -767,7 +766,6 @@ footer.foot { max-width: 1120px; margin: 0 auto; padding: 0 20px 40px; color: va
 .dy-in:focus { outline: none; }
 .dy-in:disabled { opacity: 1; -webkit-text-fill-color: currentColor; }
 .dy-check { flex: none; width: 18px; height: 18px; margin: 9px 0 0 2px; accent-color: var(--accent-line); }
-.dy-lines li.done .dy-in { color: var(--muted); text-decoration: line-through; }
 .dy-x { flex: none; visibility: hidden; font: inherit; font-size: 1.1rem; line-height: 1; width: 30px; height: 35px; border: 0; background: none; color: var(--muted); cursor: pointer; }
 .dy-lines li.filled .dy-x { visibility: visible; }
 .dy-x:hover { color: var(--danger); }
@@ -861,5 +859,5 @@ footer.foot { max-width: 1120px; margin: 0 auto; padding: 0 20px 40px; color: va
 .dy-task { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
 .dy-task .dy-check { margin-top: 7px; }
 .dy-task-text { flex: 1; min-width: 0; line-height: 22px; padding: 5px 0; font-size: 0.95rem; white-space: pre-wrap; overflow-wrap: anywhere; }
-.dy-task.done .dy-task-text { color: var(--muted); text-decoration: line-through; }
 .dy-task .dy-prog { line-height: 32px; }
+.dy-add + h3 { margin-top: 24px; }
