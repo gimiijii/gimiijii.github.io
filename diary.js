@@ -8,7 +8,7 @@
   var space = document.getElementById("space");
   var PATH = "data/diary.json";
   var DAYS = ["일", "월", "화", "수", "목", "금", "토"];
-  var EV_LINES = 8, TODO_LINES = 18, SPLIT = 3;      // 처음부터 보이는 줄 수 (다 쓰면 저절로 늘어납니다)
+  var EV_LINES = 8, TODO_LINES = 18;      // 처음부터 보이는 줄 수 (다 쓰면 저절로 늘어납니다)
 
   // { v, days:{ "YYYY-MM-DD": { ev:[{t, k}], slots:{ "09:00":"글" }, todo:[{t, d, in}], memo:"" } }, months:{ "YYYY-MM":"글" } }
   // 일정의 k: "me"면 이지(분홍), 없으면 학교(노랑). s: 1이면 아이폰 캘린더로 이미 보낸 일정
@@ -297,13 +297,13 @@
       if (!(t[at] && t[at].in && !has(t[at].t))) t.splice(at, 0, { t: "", in: 1 });
       redraw(at);
     }
-    // 처음 누르면 작은 할 일 칸이 한꺼번에 세 개 생기고, 빈칸이 남아 있을 때 또 누르면 하나씩 늘어납니다.
+    // 누를 때마다 작은 할 일 칸이 맨 아래에 하나씩 늘어납니다. 커서는 첫 빈칸에 둡니다.
     function split(i) {
       var me = put(i), t = rec(D, date).todo, first = -1;
       if (me.d) { me.d = false; touch(); }
       for (var n = i + 1; n < end(i); n++) if (first < 0 && !has(t[n].t)) first = n;
-      var at = end(i), more = first < 0 ? SPLIT : 1;
-      while (more--) t.splice(at, 0, { t: "", in: 1 });
+      var at = end(i);
+      t.splice(at, 0, { t: "", in: 1 });
       redraw(first < 0 ? at : first);
     }
     function add(i) {
