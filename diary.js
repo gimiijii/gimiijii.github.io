@@ -365,22 +365,37 @@
     a.splice(i, n).forEach(function (x) { if (has(x.t)) b.push(x); });
     changed(from, "todo"); changed(to, "todo");
     paintTasks(box.querySelector(".dy-tasks"));
+    tell(to, "로 옮겼어요.");
+  }
+  // 큰 할 일을 다른 날에 복제합니다. 원래 것은 그대로 두고, 아직 못 끝낸 작은 할 일만 함께 갑니다 (다 끝냈다면 모두).
+  function copyTodo(from, to, i) {
+    var a = rec(D, from).todo, b = rec(D, to).todo, kids = smallOf(a, i);
+    var rest = kids.filter(function (k) { return !k.d; });
+    while (b.length && !has(b[b.length - 1].t)) b.pop();
+    b.push({ t: a[i].t });
+    (rest.length ? rest : kids).forEach(function (k) { b.push({ t: k.t, in: 1 }); });
+    changed(to, "todo");
+    paintTasks(box.querySelector(".dy-tasks"));
+    tell(to, "에 복제했어요.");
+  }
+  function tell(to, text) {
     var note = box.querySelector(".dy-moved");
     note.textContent = "";
     note.hidden = false;
-    note.appendChild(el("span", null, label(to) + "로 옮겼어요."));
+    note.appendChild(el("span", null, label(to) + text));
     note.appendChild(button("그날 보기", "btn ghost small", function () { go("day", to); }));
   }
   // 어느 날로 보낼지 묻는 줄을 after 바로 아래에 엽니다. 다시 누르면 닫힙니다.
-  function askMove(after, date, done) {
-    var open = box.querySelector(".dy-ask"), again = open && open.previousSibling === after;
+  function askMove(after, date, verb, done) {
+    var open = box.querySelector(".dy-ask"), again = open && open.previousSibling === after && open.dataset.verb === verb;
     if (open) open.remove();
     if (again) return;
     var ask = el(after.tagName === "LI" ? "li" : "div", "dy-ask"), pick = el("input", "att-pick");
+    ask.dataset.verb = verb;
     pick.type = "date"; pick.value = shift(date, 1);
-    pick.setAttribute("aria-label", "옮길 날짜");
+    pick.setAttribute("aria-label", verb + " 날짜");
     ask.appendChild(pick);
-    ask.appendChild(button("이 날로 옮기기", "btn small", function () {
+    ask.appendChild(button(verb, "btn small", function () {
       if (!pick.value || pick.value === date) { pick.focus(); return; }
       ask.remove(); done(pick.value);
     }));
@@ -487,9 +502,12 @@
       li.appendChild(prog);
       if (canEdit()) {
         if (!small) li.appendChild(button("옮기기", "dy-split dy-move", function () {
-          askMove(li, date, function (to) { moveTodo(date, to, i, end(i) - i); redraw(); });
+          askMove(li, date, "이 날로 옮기기", function (to) { moveTodo(date, to, i, end(i) - i); redraw(); });
         }, name + " 다른 날로 옮기기"));
-        if (!small) li.insertBefore(button("쪼개기", "dy-split", function () { split(i); }, name + "에 작은 할 일 추가"), li.lastChild);
+        if (!small) li.insertBefore(button("복제", "dy-split dy-copy", function () {
+          askMove(li, date, "이 날에 복제", function (to) { copyTodo(date, to, i); });
+        }, name + " 다른 날에 복제"), li.lastChild);
+        if (!small) li.insertBefore(button("쪼개기", "dy-split", function () { split(i); }, name + "에 작은 할 일 추가"), li.querySelector(".dy-copy"));
         var x = button("×", "dy-x", function () {
           var n = small ? 1 : end(i) - i;
           if (!small && smallOf(rec(D, date).todo, i).length && !x.classList.contains("sure")) {
@@ -840,7 +858,7 @@
     th.appendChild(button("", "btn ghost small dy-fold", foldAll));
     if (canEdit()) th.appendChild(button("모두 다른 날로 옮기기", "btn ghost small", function () {
       if (!(peek(date).todo || []).some(function (x) { return has(x.t); })) return;
-      askMove(th, date, function (to) {
+      askMove(th, date, "이 날로 옮기기", function (to) {
         moveTodo(date, to, 0, rec(D, date).todo.length);
         var fresh = todoLines(date);
         box.querySelector(".dy-todo").replaceWith(fresh); growAll(fresh); paintFold();
