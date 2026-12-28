@@ -797,3 +797,21 @@ footer.foot { max-width: 1120px; margin: 0 auto; padding: 0 20px 40px; color: va
   /* 자판이 올라와도 쪽지가 가려지지 않게 화면 위쪽에 둡니다 */
   .dy-pop { inset: 0 0 auto 0; width: auto; max-height: 60vh; border-radius: 0 0 18px 18px; }
 }
+
+/* 업무 일지 일정 색: 노랑은 학교 일, 분홍은 사적인 일 */
+:root { --me: #ffd3e0; --me-ink: #8c1f4b; }
+@media (prefers-color-scheme: dark) { :root { --me: #5c2439; --me-ink: #ffc2d6; } }
+.dy-chip.ev { background: #ffe98a; color: #2b240c; }
+.dy-chip.ev.me { background: var(--me); color: var(--me-ink); }
+.dy-kind { flex: none; font: inherit; font-size: 0.78rem; font-weight: 600; line-height: 1; height: 26px; padding: 0 9px; margin: 5px 0 0; border: 0; border-radius: 999px; background: #ffe98a; color: #2b240c; cursor: pointer; position: relative; }
+.dy-kind::after { content: ""; position: absolute; inset: -5px -4px; }
+.dy-kind.me { background: var(--me); color: var(--me-ink); }
+.dy-legend { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px 14px; margin-bottom: 8px; font-size: 0.85rem; color: var(--muted); }
+.dy-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.dy-legend span::before { content: ""; width: 14px; height: 14px; border-radius: 4px; background: #ffe98a; }
+.dy-legend .me::before { background: var(--me); }
+.dy-legend .btn { margin-right: auto; }
+.dy-send { display: flex; flex-direction: column; gap: 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 14px; font-size: 0.9rem; }
+.dy-send-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.dy-send-all { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.dy-send p { margin: 0; color: var(--muted); }

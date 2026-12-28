@@ -13,7 +13,8 @@
   var SLOTS = [];
   for (var h = FIRST; h < LAST; h++) SLOTS.push(pad(h) + ":00", pad(h) + ":30");
 
-  // { v, days:{ "YYYY-MM-DD": { ev:[{t}], slots:{ "09:00":"글" }, todo:[{t,d}], memo:"" } }, months:{ "YYYY-MM":"글" } }
+  // { v, days:{ "YYYY-MM-DD": { ev:[{t, k}], slots:{ "09:00":"글" }, todo:[{t,d}], memo:"" } }, months:{ "YYYY-MM":"글" } }
+  // 일정의 k: "me"면 사적인 일(분홍), 없으면 학교 일(노랑). s: 1이면 아이폰 캘린더로 이미 보낸 일정
   var D = null, sha = null;
   var view = "month", day = today();
   var dirty = {}, timer = null, saving = false, again = false, late = false;
@@ -187,9 +188,24 @@
         cb.setAttribute("aria-label", (i + 1) + "번째 할 일 완료");
         cb.addEventListener("change", function () { put(i).d = cb.checked; li.classList.toggle("done", cb.checked); touch(); });
         li.appendChild(cb);
+      } else {
+        var kind = button("", "dy-kind", function () {
+          var x = put(i);
+          if (x.k === "me") delete x.k; else x.k = "me";
+          paintKind(x.k);
+          if (has(x.t)) touch();
+        });
+        var paintKind = function (k) {
+          kind.textContent = k === "me" ? "사적" : "학교";
+          kind.classList.toggle("me", k === "me");
+          kind.setAttribute("aria-label", (i + 1) + "번째 일정: " + (k === "me" ? "사적인 일, 누르면 학교 일로" : "학교 일, 누르면 사적인 일로") + " 바꾸기");
+        };
+        kind.disabled = !canEdit();
+        paintKind(it.k);
+        li.appendChild(kind);
       }
       var a = area(it.t, (i + 1) + "번째 " + name, function (v) {
-        put(i).t = v; li.classList.toggle("filled", has(v)); touch();
+        var x = put(i); x.t = v; if (part === "ev") delete x.s; li.classList.toggle("filled", has(v)); touch();
         if (has(v) && i === ul.children.length - 1) add(i + 1);
       }, true);
       li.appendChild(a);
@@ -254,6 +270,19 @@
 
   function monthPage(y, m) {
     var page = el("div", "dy-page dy-month");
+    var key0 = el("div", "dy-legend"), send = el("div", "dy-send");
+    send.hidden = true;
+    var sendBtn = button("아이폰 캘린더로 보내기", "btn ghost small", function () {
+      send.hidden = !send.hidden;
+      sendBtn.setAttribute("aria-expanded", String(!send.hidden));
+      if (!send.hidden) paintSend(send, y + "-" + pad(m + 1), false);
+    });
+    sendBtn.setAttribute("aria-expanded", "false");
+    key0.appendChild(sendBtn);
+    key0.appendChild(el("span", "", "학교 일"));
+    key0.appendChild(el("span", "me", "사적인 일"));
+    page.appendChild(key0);
+    page.appendChild(send);
     var week = el("div", "dy-week");
     DAYS.forEach(function (n, i) { week.appendChild(el("span", i === 0 ? "sun" : i === 6 ? "sat" : "", n)); });
     page.appendChild(week);
@@ -285,7 +314,7 @@
     if (canEdit()) top.appendChild(button("+", "dy-plus", function (e) { e.stopPropagation(); openPop(date); }, label(date) + " 일정 적기"));
     c.appendChild(top);
     var list = [];
-    (r.ev || []).forEach(function (x) { if (has(x.t)) list.push(["ev", x.t]); });
+    (r.ev || []).forEach(function (x) { if (has(x.t)) list.push([x.k === "me" ? "ev me" : "ev", x.t]); });
     Object.keys(r.slots || {}).sort().forEach(function (s) { if (has(r.slots[s])) list.push(["time", r.slots[s], s]); });
     (r.todo || []).forEach(function (x) { if (has(x.t)) list.push([x.d ? "todo done" : "todo", x.t]); });
     if (has(r.memo)) list.push(["memo", r.memo.trim().split("\n")[0]]);
@@ -343,6 +372,73 @@
     if (pop && !pop.contains(e.target) && !(e.target.closest && e.target.closest(".dy-cell"))) closePop();
   });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !e.isComposing) closePop(); });
+
+  /* ---------- 아이폰 캘린더로 보내기: 이달 일정을 캘린더 파일(.ics)로 만듭니다 ---------- */
+  var IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  function monthEvents(month, kind, all) {
+    var out = [];
+    Object.keys(D.days).sort().forEach(function (date) {
+      if (date.slice(0, 7) !== month) return;
+      (D.days[date].ev || []).forEach(function (x) {
+        if (!has(x.t) || (x.s && !all) || (kind === "me" && x.k !== "me") || (kind === "school" && x.k === "me")) return;
+        out.push({ date: date, x: x });
+      });
+    });
+    return out;
+  }
+  function hash(t) { for (var h = 5381, i = 0; i < t.length; i++) h = (h * 33 ^ t.charCodeAt(i)) >>> 0; return h.toString(36); }
+  // 캘린더 파일은 한 줄이 75바이트를 넘으면 접어 써야 합니다.
+  function fold(line) {
+    var out = "", n = 0, enc = new TextEncoder();
+    Array.from(line).forEach(function (c) {
+      var b = enc.encode(c).length;
+      if (n + b > 73) { out += "\r\n "; n = 1; }
+      out += c; n += b;
+    });
+    return out;
+  }
+  function calendarFile(list) {
+    var stamp = new Date().toISOString().replace(/[-:]|\.\d+/g, ""), seen = {};
+    var L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//ezsci//diary//KO", "CALSCALE:GREGORIAN", "METHOD:PUBLISH"];
+    list.forEach(function (e) {
+      var id = e.date + "-" + hash(e.x.t.trim());
+      seen[id] = (seen[id] || 0) + 1;
+      L.push("BEGIN:VEVENT", "UID:" + id + "-" + seen[id] + "@gimiijii.github.io", "DTSTAMP:" + stamp,
+        "DTSTART;VALUE=DATE:" + e.date.replace(/-/g, ""), "DTEND;VALUE=DATE:" + shift(e.date, 1).replace(/-/g, ""),
+        "SUMMARY:" + e.x.t.trim().replace(/\\/g, "\\\\").replace(/[;,]/g, "\\$&").replace(/\r?\n/g, "\\n"),
+        "CATEGORIES:" + (e.x.k === "me" ? "사적인 일" : "학교 일"), "TRANSP:TRANSPARENT", "END:VEVENT");
+    });
+    L.push("END:VCALENDAR");
+    return L.map(fold).join("\r\n") + "\r\n";
+  }
+  function paintSend(send, month, all) {
+    send.textContent = "";
+    var row = el("div", "dy-send-row");
+    [["all", "전부"], ["school", "학교 일만"], ["me", "사적인 일만"]].forEach(function (k) {
+      var list = monthEvents(month, k[0], all);
+      var b = button(k[1] + " " + list.length + "개", "btn small" + (k[0] === "all" ? "" : " ghost"), function () {
+        var url = URL.createObjectURL(new Blob([calendarFile(list)], { type: "text/calendar;charset=utf-8" }));
+        var a = el("a");
+        a.href = url;
+        if (!IOS) a.download = "업무일지_" + month + ".ics";   // 아이폰에서는 내려받지 않고 바로 캘린더에 추가하는 창이 뜹니다
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+        if (IOS && canEdit()) list.forEach(function (e) { if (!e.x.s) { e.x.s = 1; changed(e.date, "ev"); } });
+        paintSend(send, month, false);
+      });
+      b.disabled = !list.length;
+      row.appendChild(b);
+    });
+    send.appendChild(row);
+    var lab = el("label", "dy-send-all"), cb = el("input");
+    cb.type = "checkbox"; cb.checked = all;
+    cb.addEventListener("change", function () { paintSend(send, month, cb.checked); });
+    lab.appendChild(cb);
+    lab.appendChild(document.createTextNode("이미 보낸 일정도 다시 보내기"));
+    send.appendChild(lab);
+    send.appendChild(el("p", null, IOS ? "누르면 뜨는 창에서 '모두 추가'를 누르세요. 고치거나 지운 일정은 아이폰 캘린더에서 따로 지워야 해요."
+      : "아이폰 사파리에서 누르면 캘린더에 바로 추가할 수 있어요. 컴퓨터에서는 캘린더 파일로 내려받습니다."));
+  }
 
   function dayPages() {
     var date = day, r = peek(date);
