@@ -10,8 +10,9 @@
   var DAYS = ["일", "월", "화", "수", "목", "금", "토"];
   var EV_LINES = 8, TODO_LINES = 18;      // 처음부터 보이는 줄 수 (다 쓰면 저절로 늘어납니다)
 
-  // { v, days:{ "YYYY-MM-DD": { ev:[{t, k}], slots:{ "09:00":"글" }, todo:[{t,d}], memo:"" } }, months:{ "YYYY-MM":"글" } }
+  // { v, days:{ "YYYY-MM-DD": { ev:[{t, k}], slots:{ "09:00":"글" }, todo:[{t, d, in}], memo:"" } }, months:{ "YYYY-MM":"글" } }
   // 일정의 k: "me"면 이지(분홍), 없으면 학교(노랑). s: 1이면 아이폰 캘린더로 이미 보낸 일정
+  // 할 일의 in: 1이면 바로 위 큰 할 일에 딸린 작은 할 일
   var D = null, sha = null;
   var view = "month", day = today();
   var dirty = {}, timer = null, saving = false, again = false, late = false;
@@ -63,13 +64,22 @@
     return r;
   }
   function peek(date) { return D.days[date] || { ev: [], todo: [], slots: {}, memo: "" }; }
+  // 일정은 늘 학교 먼저, 이지 다음 순서로 모읍니다. 같은 색끼리는 적은 순서 그대로입니다.
+  function sorted(ev) {
+    var list = (ev || []).filter(function (x) { return has(x.t); });
+    return list.filter(function (x) { return x.k !== "me"; }).concat(list.filter(function (x) { return x.k === "me"; }));
+  }
+  function mixed(ev) {
+    var list = (ev || []).filter(function (x) { return has(x.t); }), s = sorted(ev);
+    return list.some(function (x, i) { return x !== s[i]; });
+  }
   // 저장하기 전에 빈 줄과 빈 날을 덜어 냅니다.
   function packed() {
     var out = { v: 1, days: {}, months: {} };
     Object.keys(D.days).forEach(function (k) {
       var r = D.days[k], o = {};
-      var ev = (r.ev || []).filter(function (x) { return has(x.t); });
-      var todo = (r.todo || []).slice();
+      var ev = sorted(r.ev);
+      var todo = (r.todo || []).filter(function (x) { return has(x.t) || !x.in; });
       while (todo.length && !has(todo[todo.length - 1].t)) todo.pop();
       var slots = {};
       Object.keys(r.slots || {}).forEach(function (s) { if (has(r.slots[s])) slots[s] = r.slots[s]; });
@@ -157,20 +167,41 @@
     a.rows = 1; a.value = value || ""; a.disabled = !canEdit();
     a.setAttribute("aria-label", aria);
     a.addEventListener("input", function () { onInput(a.value); grow(a); });
-    if (oneLine) a.addEventListener("keydown", function (e) {
-      if (e.isComposing || e.keyCode === 229) return;
-      if (e.key !== "Enter" && !((e.key === "ArrowDown" || e.key === "ArrowUp") && a.value.indexOf("\n") < 0 && a.clientHeight < 44)) return;
-      e.preventDefault();
-      var all = Array.prototype.slice.call(a.closest(".dy-lines").querySelectorAll(".dy-in"));
-      var to = all[all.indexOf(a) + (e.key === "ArrowUp" ? -1 : 1)];
-      if (to) to.focus();
-    });
+    if (oneLine) {
+      var move = function (step) {
+        if (step > 0 && typeof oneLine === "function" && oneLine()) return;
+        var all = Array.prototype.slice.call(a.closest(".dy-lines").querySelectorAll(".dy-in"));
+        var to = all[all.indexOf(a) + step];
+        if (to) to.focus();
+      };
+      a.addEventListener("keydown", function (e) {
+        if (e.isComposing || e.keyCode === 229) return;
+        var arrow = (e.key === "ArrowDown" || e.key === "ArrowUp") && a.value.indexOf("\n") < 0 && a.clientHeight < 44;
+        if (e.key !== "Enter" && !arrow) return;
+        e.preventDefault();
+        if (e.key === "Enter") move(1);
+        else { var all = Array.prototype.slice.call(a.closest(".dy-lines").querySelectorAll(".dy-in")), to = all[all.indexOf(a) + (e.key === "ArrowUp" ? -1 : 1)]; if (to) to.focus(); }
+      });
+      // 한글을 조합하던 중에 Enter를 눌러도 줄이 바뀌지 않고 다음 칸으로 갑니다.
+      a.addEventListener("beforeinput", function (e) {
+        if (e.inputType !== "insertLineBreak" && e.inputType !== "insertParagraph") return;
+        e.preventDefault();
+        setTimeout(function () { if (document.activeElement === a) move(1); }, 0);
+      });
+    }
     return a;
   }
-  // 일정(ev)·할 일(todo) 줄 묶음
-  function lines(part, date, min, name, onChange) {
+  // 일정 줄 묶음
+  function lines(part, date, min, name, onChange, blankKind) {
     var ul = el("ul", "dy-lines dy-" + part);
-    if (part === "ev" && D.days[date]) rec(D, date).ev = rec(D, date).ev.filter(function (x) { return has(x.t); });
+    if (part === "ev" && D.days[date]) rec(D, date).ev = sorted(D.days[date].ev);
+    // 학교·이지가 섞였으면 순서를 맞춰 다시 그립니다. 새 줄 묶음을 돌려줍니다.
+    function arrange(kind) {
+      if (part !== "ev" || !mixed(peek(date).ev)) return null;
+      var fresh = lines(part, date, min, name, onChange, kind);
+      ul.replaceWith(fresh); growAll(fresh); changed(date, part);
+      return fresh;
+    }
     function touch() { changed(date, part); if (onChange) onChange(); }
     function put(i) {
       var list = rec(D, date)[part];
@@ -180,39 +211,38 @@
     // kind: 새로 생기는 빈 줄의 색 ("me"면 이지)
     function add(i, kind0) {
       var it = (peek(date)[part] || [])[i] || { t: "", k: kind0 };
-      var li = el("li", it.d ? "done" : "");
-      if (part === "todo") {
-        var cb = el("input", "dy-check");
-        cb.type = "checkbox"; cb.checked = !!it.d; cb.disabled = !canEdit();
-        cb.setAttribute("aria-label", (i + 1) + "번째 할 일 완료");
-        cb.addEventListener("change", function () { put(i).d = cb.checked; li.classList.toggle("done", cb.checked); touch(); });
-        li.appendChild(cb);
-      } else {
-        var kind = button("", "dy-kind", function () {
-          var x = put(i);
-          if (li.classList.contains("me")) delete x.k; else x.k = "me";
-          paintKind(x.k);
-          if (has(x.t)) touch();
-          li.querySelector(".dy-in").focus({ preventScroll: true });   // 바로 이어서 적을 수 있게
-        });
-        var paintKind = function (k) {
-          kind.textContent = k === "me" ? "이지" : "학교";
-          kind.classList.toggle("me", k === "me");
-          li.classList.toggle("me", k === "me");
-          kind.setAttribute("aria-label", (i + 1) + "번째 일정: " + (k === "me" ? "이지, 누르면 학교로" : "학교, 누르면 이지로") + " 바꾸기");
-        };
-        li.setKind = paintKind;
-        kind.disabled = !canEdit();
-        paintKind(it.k);
-        li.appendChild(kind);
-      }
+      var li = el("li");
+      var kind = button("", "dy-kind", function () {
+        var x = put(i);
+        if (li.classList.contains("me")) delete x.k; else x.k = "me";
+        paintKind(x.k);
+        if (has(x.t)) touch();
+        var fresh = arrange(x.k);
+        if (fresh) { fresh.children[peek(date).ev.indexOf(x)].querySelector(".dy-in").focus({ preventScroll: true }); return; }
+        li.querySelector(".dy-in").focus({ preventScroll: true });   // 바로 이어서 적을 수 있게
+      });
+      var paintKind = function (k) {
+        kind.textContent = k === "me" ? "이지" : "학교";
+        kind.classList.toggle("me", k === "me");
+        li.classList.toggle("me", k === "me");
+        kind.setAttribute("aria-label", (i + 1) + "번째 일정: " + (k === "me" ? "이지, 누르면 학교로" : "학교, 누르면 이지로") + " 바꾸기");
+      };
+      li.setKind = paintKind;
+      kind.disabled = !canEdit();
+      paintKind(it.k);
+      li.appendChild(kind);
       var a = area(it.t, (i + 1) + "번째 " + name, function (v) {
         var x = put(i), me = li.classList.contains("me");
         x.t = v;
         if (part === "ev") { delete x.s; if (me) x.k = "me"; else delete x.k; }
         li.classList.toggle("filled", has(v)); touch();
         if (has(v) && i === ul.children.length - 1) add(i + 1, me ? "me" : "");
-      }, true);
+      }, function () {
+        var fresh = arrange(li.classList.contains("me") ? "me" : "");
+        if (!fresh) return false;
+        fresh.children[peek(date).ev.length].querySelector(".dy-in").focus({ preventScroll: true });
+        return true;
+      });
       li.appendChild(a);
       li.classList.toggle("filled", has(it.t));
       if (canEdit()) li.appendChild(button("×", "dy-x", function () {
@@ -223,8 +253,10 @@
       ul.appendChild(li);
     }
     var n = Math.max(min, (peek(date)[part] || []).length + 1);
-    for (var i = 0; i < n; i++) add(i);
+    for (var i = 0; i < n; i++) add(i, i === (peek(date)[part] || []).length ? blankKind : "");
     ul.addLine = function (kind) {
+      var fresh = arrange(kind);
+      if (fresh) { fresh.addLine(kind); return; }
       // 맨 끝에 저절로 생긴 빈 줄이 있으면 그 줄을 먼저 씁니다.
       var end = ul.lastChild, a = end && end.querySelector(".dy-in");
       var same = end && end.classList.contains("me") === (kind === "me");
@@ -237,6 +269,95 @@
     return ul;
   }
   function growAll(root) { Array.prototype.forEach.call(root.querySelectorAll(".dy-in"), grow); }
+
+  /* ---------- 할 일: 큰 할 일을 '쪼개기'로 작은 할 일들로 나눕니다 ---------- */
+  // i번째 큰 할 일에 딸린, 글이 있는 작은 할 일들
+  function smallOf(todo, i) {
+    var out = [];
+    for (var n = i + 1; todo[n] && todo[n].in; n++) if (has(todo[n].t)) out.push(todo[n]);
+    return out;
+  }
+  function todoLines(date) {
+    var ul = el("ul", "dy-lines dy-todo");
+    function put(i) {
+      var list = rec(D, date).todo;
+      while (list.length <= i) list.push({ t: "" });
+      return list[i];
+    }
+    function end(i) { var t = rec(D, date).todo, n = i + 1; while (t[n] && t[n].in) n++; return n; }   // 딸린 작은 할 일 다음 자리
+    function big(i) { var t = rec(D, date).todo; while (i > 0 && t[i].in) i--; return i; }
+    function touch() { changed(date, "todo"); }
+    function redraw(at) {
+      var fresh = todoLines(date);
+      ul.replaceWith(fresh); growAll(fresh);
+      if (at !== undefined && fresh.children[at]) fresh.children[at].querySelector(".dy-in").focus({ preventScroll: true });
+    }
+    function insertSmall(at) {
+      var t = rec(D, date).todo;
+      if (!(t[at] && t[at].in && !has(t[at].t))) t.splice(at, 0, { t: "", in: 1 });
+      redraw(at);
+    }
+    function split(i) {
+      var me = put(i), at = end(i), t = rec(D, date).todo;
+      if (me.d) { me.d = false; touch(); }
+      insertSmall(at - 1 > i && !has(t[at - 1].t) ? at - 1 : at);
+    }
+    function add(i) {
+      var it = (peek(date).todo || [])[i] || { t: "" }, small = !!it.in;
+      var name = (i + 1) + "번째 줄 " + (small ? "작은 할 일" : "할 일");
+      var li = el("li", small ? "small" : "");
+      var cb = el("input", "dy-check"), prog = el("span", "dy-prog");
+      cb.type = "checkbox"; cb.disabled = !canEdit();
+      cb.setAttribute("aria-label", name + " 완료");
+      li.paint = function () {
+        var x = (peek(date).todo || [])[i] || { t: "" };
+        cb.checked = !!x.d;
+        li.classList.toggle("done", !!x.d);
+        li.classList.toggle("filled", has(x.t));
+        var kids = small ? [] : smallOf(peek(date).todo || [], i);
+        prog.textContent = kids.length ? kids.filter(function (k) { return k.d; }).length + "/" + kids.length : "";
+      };
+      cb.addEventListener("change", function () {
+        put(i).d = cb.checked;
+        if (small) {   // 작은 할 일을 모두 끝내면 큰 할 일도 저절로 완료됩니다
+          var b = big(i), t = rec(D, date).todo;
+          t[b].d = smallOf(t, b).every(function (k) { return k.d; });
+          ul.children[b].paint();
+        }
+        touch(); li.paint();
+      });
+      li.appendChild(cb);
+      li.appendChild(area(it.t, name, function (v) {
+        put(i).t = v; touch(); li.paint();
+        if (small) ul.children[big(i)].paint();
+        if (has(v) && i === ul.children.length - 1) add(i + 1);
+      }, function () {   // Enter
+        if (!small) return false;
+        if (has(put(i).t)) insertSmall(i + 1);
+        else { rec(D, date).todo.splice(i, 1); touch(); redraw(i); }   // 빈 작은 할 일에서 Enter: 쪼개기를 마치고 다음 할 일로
+        return true;
+      }));
+      li.appendChild(prog);
+      if (canEdit()) {
+        if (!small) li.appendChild(button("쪼개기", "dy-split", function () { split(i); }, name + "에 작은 할 일 추가"));
+        var x = button("×", "dy-x", function () {
+          var n = small ? 1 : end(i) - i;
+          if (!small && smallOf(rec(D, date).todo, i).length && !x.classList.contains("sure")) {
+            x.classList.add("sure"); x.textContent = "모두 지우기";
+            setTimeout(function () { x.classList.remove("sure"); x.textContent = "×"; }, 4000);
+            return;
+          }
+          rec(D, date).todo.splice(i, n); touch(); redraw();
+        }, name + " 지우기");
+        li.appendChild(x);
+      }
+      ul.appendChild(li);
+      li.paint();
+    }
+    var n = Math.max(TODO_LINES, (peek(date).todo || []).length + 1);
+    for (var i = 0; i < n; i++) add(i);
+    return ul;
+  }
 
   /* ---------- 화면 ---------- */
   function go(v, d) { flush(); view = v; if (d) day = d; closePop(); render(); }
@@ -329,9 +450,13 @@
     if (canEdit()) top.appendChild(button("+", "dy-plus", function (e) { e.stopPropagation(); openPop(date); }, label(date) + " 일정 적기"));
     c.appendChild(top);
     var list = [];
-    (r.ev || []).forEach(function (x) { if (has(x.t)) list.push([x.k === "me" ? "ev me" : "ev", x.t]); });
+    sorted(r.ev).forEach(function (x) { list.push([x.k === "me" ? "ev me" : "ev", x.t]); });
     Object.keys(r.slots || {}).sort().forEach(function (s) { if (has(r.slots[s])) list.push(["time", r.slots[s], s]); });
-    (r.todo || []).forEach(function (x) { if (has(x.t)) list.push([x.d ? "todo done" : "todo", x.t]); });
+    (r.todo || []).forEach(function (x, i) {
+      if (x.in || !has(x.t)) return;
+      var n = smallOf(r.todo, i);
+      list.push([x.d ? "todo done" : "todo", x.t + (n.length ? " " + n.filter(function (k) { return k.d; }).length + "/" + n.length : "")]);
+    });
     if (has(r.memo)) list.push(["memo", r.memo.trim().split("\n")[0]]);
     var MAX = 6;
     list.slice(0, list.length > MAX ? MAX - 1 : MAX).forEach(function (x) {
@@ -407,8 +532,8 @@
     var out = [];
     Object.keys(D.days).sort().forEach(function (date) {
       if (date.slice(0, 7) !== month) return;
-      (D.days[date].ev || []).forEach(function (x) {
-        if (!has(x.t) || (x.s && !all) || (kind === "me" && x.k !== "me") || (kind === "school" && x.k === "me")) return;
+      sorted(D.days[date].ev).forEach(function (x) {
+        if ((x.s && !all) || (kind === "me" && x.k !== "me") || (kind === "school" && x.k === "me")) return;
         out.push({ date: date, x: x });
       });
     });
@@ -520,7 +645,7 @@
       right.appendChild(ul);
     }
     right.appendChild(el("h3", null, "할 일"));
-    right.appendChild(lines("todo", date, TODO_LINES, "할 일"));
+    right.appendChild(todoLines(date));
     var memo = el("div", "dy-memo");
     memo.appendChild(el("h3", null, "메모"));
     memo.appendChild(area(r.memo, "메모", function (v) { rec(D, date).memo = v; changed(date, "memo"); }));

@@ -844,3 +844,14 @@ footer.foot { max-width: 1120px; margin: 0 auto; padding: 0 20px 40px; color: va
 @media (prefers-color-scheme: dark) { .dy-day .sat { color: #8dbcf0; } }
 /* 핸드폰: 그날 적는 쪽을 먼저, 모아보기는 아래에 */
 @media (max-width: 900px) { .dy-agenda { order: 2; } }
+
+/* 할 일 쪼개기 */
+.dy-todo li.small { padding-left: 30px; }
+.dy-todo li.small .dy-in { font-size: 0.9rem; }
+.dy-todo li.small .dy-check { width: 15px; height: 15px; margin-top: 11px; }
+.dy-prog { flex: none; font-size: 0.8rem; font-weight: 600; color: var(--accent); line-height: 36px; font-variant-numeric: tabular-nums; }
+.dy-split { flex: none; visibility: hidden; font: inherit; font-size: 0.8rem; font-weight: 600; height: 28px; margin-top: 4px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--accent); cursor: pointer; }
+.dy-split:hover { border-color: var(--accent-line); }
+.dy-lines li.filled .dy-split { visibility: visible; }
+.dy-x.sure { width: auto; padding: 0 6px; font-size: 0.8rem; font-weight: 600; color: var(--danger); }
+@media (max-width: 700px) { .dy-todo li.small { padding-left: 24px; } .dy-todo li.small .dy-in { font-size: 16px; } }
