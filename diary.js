@@ -436,8 +436,23 @@
     list.forEach(function (x) { if (hide) x.c = 1; else delete x.c; });
     changed(day, "todo"); paintFold(); repaint(box.querySelector(".dy-todo"));
   }
+  // 할 일을 남은 일 → 빈칸 → 완료한 일 순서로 모읍니다. 작은 할 일은 큰 할 일을 따라다니고, 같은 묶음 안의 순서는 그대로입니다.
+  function doneLast(todo) {
+    var open = [], blank = [], done = [], to = open;
+    (todo || []).forEach(function (x, i, t) {
+      if (!x.in || !i) to = has(x.t) || (t[i + 1] && t[i + 1].in) ? (x.d ? done : open) : blank;
+      to.push(x);
+    });
+    return { open: open, blank: blank, done: done, all: open.concat(blank, done) };
+  }
   function todoLines(date) {
     var ul = el("ul", "dy-lines dy-todo");
+    // 큰 할 일은 세 칸으로 시작하고, 그 뒤로는 '+ 할 일 추가'를 눌러야만 늘어납니다.
+    (function () {
+      var g = doneLast(peek(date).todo), n = g.all.filter(function (x) { return !x.in; }).length;
+      for (; n < TODO_START; n++) g.blank.push({ t: "" });
+      rec(D, date).todo = g.open.concat(g.blank, g.done);
+    })();
     function rowsOf(u) { return u.querySelectorAll(":scope > li:not(.dy-ask)"); }
     function put(i) {
       var list = rec(D, date).todo;
@@ -447,13 +462,28 @@
     function end(i) { var t = rec(D, date).todo, n = i + 1; while (t[n] && t[n].in) n++; return n; }   // 딸린 작은 할 일 다음 자리
     function big(i) { var t = rec(D, date).todo; while (i > 0 && t[i].in) i--; return i; }
     function touch() { changed(date, "todo"); paintTasks(box.querySelector(".dy-tasks")); paintFold(); }
+    // at: 다시 그린 뒤 커서를 둘 줄 (순서가 바뀌어도 그 줄을 따라갑니다)
     function redraw(at) {
+      var item = at === undefined ? null : rec(D, date).todo[at];
       var fresh = todoLines(date);
       ul.replaceWith(fresh); growAll(fresh);
-      if (at === undefined || !fresh.children[at]) return;
+      at = item ? rec(D, date).todo.indexOf(item) : -1;
+      if (at < 0 || !fresh.children[at]) return;
       fresh.children[at].querySelector(".dy-in").focus({ preventScroll: true });
       fresh.children[at].scrollIntoView({ block: "nearest" });
     }
+    // 체크가 바뀌면 완료한 일을 맨 아래로 보내고, 줄이 옮겨 가는 모습을 보여 줍니다
+    ul.settle = function () {
+      var was = new Map(), list = rec(D, date).todo;
+      Array.prototype.forEach.call(rowsOf(ul), function (li, i) { if (list[i]) was.set(list[i], li.getBoundingClientRect().top); });
+      redraw();
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      list = rec(D, date).todo;
+      Array.prototype.forEach.call(rowsOf(box.querySelector(".dy-todo")), function (li, i) {
+        var gap = (was.has(list[i]) ? was.get(list[i]) : 0) - li.getBoundingClientRect().top;
+        if (was.has(list[i]) && gap && li.animate) li.animate([{ transform: "translateY(" + gap + "px)" }, { transform: "none" }], { duration: 280, easing: "ease-out" });
+      });
+    };
     function insertSmall(at) {
       var t = rec(D, date).todo;
       if (!(t[at] && t[at].in && !has(t[at].t))) t.splice(at, 0, { t: "", in: 1 });
@@ -497,12 +527,15 @@
       };
       cb.addEventListener("change", function () {
         put(i).d = cb.checked;
+        var moved = !small;
         if (small) {   // 작은 할 일을 모두 끝내면 큰 할 일도 저절로 완료됩니다
-          var b = big(i), t = rec(D, date).todo;
-          t[b].d = smallOf(t, b).every(function (k) { return k.d; });
+          var b = big(i), t = rec(D, date).todo, all = smallOf(t, b).every(function (k) { return k.d; });
+          moved = !!t[b].d !== all;
+          t[b].d = all;
           rowsOf(ul)[b].paint();
         }
         touch(); li.paint();
+        if (moved) ul.settle();
       });
       if (!small) li.appendChild(tri);
       li.appendChild(cb);
@@ -543,18 +576,14 @@
       ul.appendChild(li);
       li.paint();
     }
-    // '+ 할 일 추가': 맨 아래에 한 칸을 더하고, 커서는 끝쪽 첫 빈칸에 둡니다
+    // '+ 할 일 추가': 남은 일 아래(완료한 일 위)에 한 칸을 더하고, 커서는 첫 빈칸에 둡니다
     ul.addTodo = function () {
-      var list = rec(D, date).todo, rows = rowsOf(ul).length, at;
-      while (list.length <= rows) list.push({ t: "" });
-      at = list.length;
-      while (at > 0 && !has(list[at - 1].t) && !list[at - 1].in) at--;
-      redraw(at);
+      var list = rec(D, date).todo;
+      list.push({ t: "" });
+      redraw(list.indexOf(doneLast(list).blank[0]));
       paintFold();
     };
-    // 큰 할 일은 세 칸으로 시작하고, 그 뒤로는 '+ 할 일 추가'를 눌러야만 늘어납니다.
-    var now = peek(date).todo || [];
-    var n = now.length + Math.max(0, TODO_START - now.filter(function (x) { return !x.in; }).length);
+    var n = rec(D, date).todo.length;
     for (var i = 0; i < n; i++) add(i);
     return ul;
   }
@@ -671,9 +700,9 @@
     var list = [];
     sorted(r.ev).forEach(function (x) { list.push([x.k === "me" ? "ev me" : "ev", x.t]); });
     Object.keys(r.slots || {}).sort().forEach(function (s) { if (has(r.slots[s])) list.push(["time", r.slots[s], s]); });
-    (r.todo || []).forEach(function (x, i) {
+    doneLast(r.todo).all.forEach(function (x, i, t) {
       if (x.in || !has(x.t)) return;
-      var n = smallOf(r.todo, i);
+      var n = smallOf(t, i);
       list.push([x.d ? "todo done" : "todo", x.t + (n.length ? " " + n.filter(function (k) { return k.d; }).length + "/" + n.length : "")]);
     });
     if (has(r.memo)) list.push(["memo", r.memo.trim().split("\n")[0]]);
@@ -860,7 +889,7 @@
     var month = day.slice(0, 7), all = [];
     Object.keys(D.days).sort().forEach(function (date) {
       if (date.slice(0, 7) !== month) return;
-      (D.days[date].todo || []).forEach(function (x, i, t) { if (!x.in && has(x.t)) all.push({ date: date, x: x, small: smallOf(t, i) }); });
+      doneLast(D.days[date].todo).all.forEach(function (x, i, t) { if (!x.in && has(x.t)) all.push({ date: date, x: x, small: smallOf(t, i) }); });
     });
     var rest = all.filter(function (e) { return !e.x.d; });
     root.appendChild(el("h3", null, Number(month.slice(5)) + "월 큰 할 일 모아보기"));
@@ -882,7 +911,7 @@
         e.x.d = cb.checked;
         changed(e.date, "todo");
         paintTasks(root);
-        if (e.date === day) Array.prototype.forEach.call(box.querySelectorAll(".dy-todo > li:not(.dy-ask)"), function (li) { li.paint(); });
+        if (e.date === day) box.querySelector(".dy-todo").settle();
       });
       row.appendChild(cb);
       row.appendChild(el("span", "dy-task-text", e.x.t));
@@ -978,7 +1007,7 @@
     }
   }
   /* 새 버전이 올라오면 알려 주는 단추 (화면을 다시 볼 때와 1분마다 확인) */
-  var MINE = "1228205917", fresh = false;   // 이 파일의 버전 (올릴 때마다 sw.js와 함께 바뀝니다)
+  var MINE = "1229164201", fresh = false;   // 이 파일의 버전 (올릴 때마다 sw.js와 함께 바뀝니다)
   var sw = navigator.serviceWorker, hadOld = !!(sw && sw.controller);
   function idle() {
     return !Object.keys(dirty).length && !saving && !pop && !writing() && !box.querySelector(".dy-ask")
