@@ -883,6 +883,19 @@
       }
       if (first) list.insertBefore(li, list.firstChild); else list.appendChild(li);
       growArea(f.quote); growArea(f.memo);
+      // 이 기록을 다 적고 나가면 작은 쪽수부터 오도록 제자리로 옮깁니다 (적는 동안에는 움직이지 않습니다)
+      li.rec = function () { return { page: f.page.value, day: x.day }; };
+      li.addEventListener("focusout", function () {
+        setTimeout(function () {
+          if (!li.isConnected || li.contains(document.activeElement)) return;
+          if (!f.page.value.trim() && !f.quote.value.trim() && !f.memo.value.trim()) return;
+          var others = Array.prototype.filter.call(list.children, function (o) { return o !== li; });
+          var next = others.find(function (o) { return byPage(o.rec(), li.rec()) > 0; }) || null;
+          if (next === li.nextElementSibling) return;
+          list.insertBefore(li, next);
+          li.classList.add("found"); setTimeout(function () { li.classList.remove("found"); }, 1500);
+        }, 250);
+      });
       li.start = f.page; return li;
     }
     spread.appendChild(left); spread.appendChild(rings); spread.appendChild(right); box.appendChild(spread);
