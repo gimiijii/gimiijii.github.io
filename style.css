@@ -1269,3 +1269,36 @@ input[type="text"].cr-write.cr-btitle { font-size: 1.3rem; }
 .jr-tabs { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 .jr-tabs .dy-switch { margin: 0; } .jr-tabs .dy-switch button { padding: 3px 12px; font-size: 0.9rem; }
 @media (max-width: 600px) { .jr-tabs { width: 100%; margin: 0; } .jr-tabs:empty { display: none; } }
+
+/* 예지의 반성과 다짐: 날짜별 일화가 아래로 쌓입니다 */
+.rf-wrap { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 18px; align-items: start; }
+.rf-cal { position: sticky; top: 14px; }
+.rf-cal[hidden] { display: none; }
+.rf-main { min-width: 0; max-width: 920px; }
+.rf-open { display: none; }
+.rf-day { scroll-margin-top: 14px; }
+.rf-day.on h3 { text-decoration: underline; text-decoration-color: var(--accent-line); text-decoration-thickness: 3px; text-underline-offset: 6px; }
+.rf-month { margin: 26px 0 8px; font-size: 1.15rem; }
+.rf-month:first-child { margin-top: 0; }
+.rf-day { display: grid; grid-template-columns: 136px minmax(0, 1fr); gap: 18px; padding: 14px 0; border-top: 1px solid var(--line); }
+.diary .rf-day h3 { margin: 0; line-height: 34px; height: 34px; color: var(--accent); display: flex; align-items: center; gap: 2px; white-space: nowrap; }
+.rf-list { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.rf-one { display: flex; align-items: flex-start; gap: 6px; }
+.rf-one .jr-text { flex: 1; min-width: 0; min-height: 34px; border-top: 0; overflow: hidden; }
+.rf-one .jr-text:focus { background-color: var(--accent-soft); }
+.rf-one .dy-x { visibility: visible; height: 34px; width: auto; min-width: 30px; white-space: nowrap; }
+.rf-one .dy-x[data-sure] { font-size: 0.88rem; font-weight: 600; color: var(--danger); }
+.rf-bar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 10px 0; background: var(--bg); }
+.rf-bar .btn:not(.ghost) { color: var(--on-sun); }
+.rf-bar .dy-status:empty { display: none; }
+@media (max-width: 600px) {
+  .rf-day { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .rf-one .jr-text { font-size: 16px; }
+}
+@media (max-width: 900px) {
+  .rf-wrap { display: block; }
+  .rf-day { scroll-margin-top: 150px; }
+  .rf-open { display: inline-block; }
+  .rf-cal { display: none; }
+  .rf-cal.open { display: block; position: fixed; top: auto; bottom: 66px; left: 12px; right: 12px; z-index: 20; max-width: 420px; box-shadow: 0 14px 40px rgba(38, 33, 15, 0.25); }
+}

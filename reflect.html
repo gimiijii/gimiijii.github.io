@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>예지의 반성과 다짐 · 이지쌤의 이지한 과학</title>
+<link rel="icon" href="favicon.ico?v=1" sizes="48x48">
+<link rel="icon" href="favicon.svg?v=1" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=1">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="stylesheet" href="style.css?v=1230135846">
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <a class="brand" href="index.html">이지쌤의 이지한 과학</a>
+    <nav class="menu" aria-label="카테고리">
+        <a href="notice.html" class="locked" data-locked>학급 안내</a>
+        <a href="diary.html" class="locked" data-locked>예지의 업무 일지</a>
+        <a href="care.html" class="locked" data-locked>예지의 자기관리</a>
+        <a href="journal.html" class="locked" data-locked>예지의 일기장</a>
+        <a href="reflect.html" class="locked" data-locked aria-current="page">예지의 반성과 다짐</a>
+        <span class="menu-break menu-top" aria-hidden="true"></span>
+        <a href="stem.html">서원중 이공계 진로체험</a>
+        <a href="class.html">우리반</a>
+        <a href="games.html">학습게임</a>
+        <a href="worksheets.html">내용 정리 학습지</a>
+        <a href="simulations.html">학습 시뮬레이션</a>
+        <a href="submit.html">과제제출</a>
+        <span class="menu-break" aria-hidden="true"></span>
+        <a href="assess.html" class="locked" data-locked>평가</a>
+        <a href="docs.html" class="locked" data-locked>학교 문서</a>
+        <a href="archive.html" class="locked" data-locked>이지쌤의 아카이브</a>
+        <a href="research.html" class="locked" data-locked>연구 아카이브</a>
+        <a href="sidejob.html" class="locked" data-locked>이지의 부업</a>
+        <a href="settle.html" class="locked" data-locked>정산서</a>
+    </nav>
+    <button class="lock-btn" id="site-lock" type="button" hidden></button>
+  </div>
+</header>
+<main class="wrap mid">
+  <div class="head">
+    <h1>예지의 반성과 다짐</h1>
+  </div>
+  <section id="journal" class="diary journal" data-kind="reflect" aria-label="반성과 다짐" hidden></section>
+  <div id="space" class="vault" data-space="reflect" data-mode="locked" data-first-folder="반성과 다짐"></div>
+</main>
+<footer class="foot">© 이지쌤의 이지한 과학</footer>
+<script src="config.js?v=1230135846"></script>
+<script src="journal.js?v=1230135846"></script>
+<script src="space.js?v=1230135846"></script>
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});</script>
+</body>
+</html>
