@@ -432,7 +432,8 @@
     writeSealed: async function (path, obj, sha) {
       var box = await sealJson(obj);
       return ghWrite(path, toB64(utf8(JSON.stringify(box))), sha || null);
-    }
+    },
+    removeSealed: function (path) { return ghDelete(path); }
   };
 
   /* ---------- screens ---------- */

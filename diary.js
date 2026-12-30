@@ -1007,7 +1007,7 @@
     }
   }
   /* 새 버전이 올라오면 알려 주는 단추 (화면을 다시 볼 때와 1분마다 확인) */
-  var MINE = "1229164201", fresh = false;   // 이 파일의 버전 (올릴 때마다 sw.js와 함께 바뀝니다)
+  var MINE = "1230091042", fresh = false;   // 이 파일의 버전 (올릴 때마다 sw.js와 함께 바뀝니다)
   var sw = navigator.serviceWorker, hadOld = !!(sw && sw.controller);
   function idle() {
     return !Object.keys(dirty).length && !saving && !pop && !writing() && !box.querySelector(".dy-ask")
