@@ -1266,3 +1266,6 @@ input[type="text"].cr-write.cr-btitle { font-size: 1.3rem; }
   .jr-one { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .jr-head .btn { margin-left: auto; }
 }
+.jr-tabs { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.jr-tabs .dy-switch { margin: 0; } .jr-tabs .dy-switch button { padding: 3px 12px; font-size: 0.9rem; }
+@media (max-width: 600px) { .jr-tabs { width: 100%; margin: 0; } .jr-tabs:empty { display: none; } }

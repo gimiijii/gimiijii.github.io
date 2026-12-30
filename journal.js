@@ -10,8 +10,9 @@
   var DIR = "data/journal", PICS = "data/journal-pic/";
   var DAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
+  // 하루에 일기를 여러 개 쓰면 두 번째부터는 이름이 "2026-12-30#적기 시작한 시각" 입니다
   // M["2026-12"] = { sha, days: { "2026-12-30": { text, pics:[사진 아이디] } }, base: 마지막으로 저장소와 맞춘 days }
-  var M = {}, open = false, view = "write", day = iso(new Date()), month = day.slice(0, 7), word = "";
+  var M = {}, open = false, view = "write", day = iso(new Date()), cur = day, month = day.slice(0, 7), word = "";
   var dirty = {}, timer = null, pumping = false, state = ["", ""], statusEl = null, pics = {}, page = null, visit = 0, seenAt = 0, uploading = 0;
 
   /* ---------- 작은 도구 ---------- */
@@ -37,6 +38,7 @@
   function newId() { return Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(8)), function (b) { return (b < 16 ? "0" : "") + b.toString(16); }).join(""); }
   function canEdit() { return !!(window.EZSPACE && window.EZSPACE.canEdit()); }
   function copy(o) { return JSON.parse(JSON.stringify(o)); }
+  function dayOf(k) { return k.slice(0, 10); }
   function filled(e) { return !!e && (!!e.text.trim() || e.pics.length > 0); }
 
   /* ---------- 읽기 ---------- */
@@ -44,7 +46,7 @@
     var src = (data && data.days) || {}, out = {};
     Object.keys(src).forEach(function (k) {
       var e = src[k] || {};
-      if (/^\d{4}-\d\d-\d\d$/.test(k)) out[k] = { text: String(e.text || ""), pics: Array.isArray(e.pics) ? e.pics.map(String) : [] };
+      if (/^\d{4}-\d\d-\d\d(#\d+)?$/.test(k)) out[k] = { text: String(e.text || ""), pics: Array.isArray(e.pics) ? e.pics.map(String) : [] };
     });
     return out;
   }
@@ -60,6 +62,12 @@
     return M[m];
   }
   function entry(d) { var m = M[d.slice(0, 7)]; return (m && m.days[d]) || { text: "", pics: [] }; }
+
+  // 그날 쓴 일기들 (쓴 차례대로)
+  function keysOn(d) {
+    var m = M[d.slice(0, 7)];
+    return m ? Object.keys(m.days).filter(function (k) { return dayOf(k) === d && filled(m.days[k]); }).sort() : [];
+  }
 
   /* ---------- 저장 ---------- */
   function change(d, fn) {
@@ -192,7 +200,9 @@
     paintNew();
   }
   function wait(host, text) { host.appendChild(el("p", "dy-status", text || "불러오는 중입니다…")); }
-  function go(d) { pump(); day = d; month = d.slice(0, 7); view = "write"; render(); }
+  // 최근 날부터, 같은 날은 먼저 쓴 것부터
+  function order(a, b) { return dayOf(a) === dayOf(b) ? (a < b ? -1 : 1) : (dayOf(a) < dayOf(b) ? 1 : -1); }
+  function go(k) { pump(); cur = k; day = dayOf(k); month = k.slice(0, 7); view = "write"; render(); }
 
   async function showWrite() {
     var spread = el("div", "dy-spread jr-spread"), left = el("div", "dy-page jr-left"), rings = el("div", "dy-rings"), right = el("div", "dy-page jr-right");
@@ -200,7 +210,7 @@
     [left, rings, right].forEach(function (n) { spread.appendChild(n); });
     box.appendChild(spread);
     wait(left); wait(right);
-    var at = day;
+    var at = cur;
     try { await load(month); await load(at.slice(0, 7)); }
     catch (e) {
       if (!right.isConnected) return;
@@ -211,6 +221,7 @@
     }
     if (!right.isConnected) return;
     left.textContent = ""; right.textContent = "";
+    if (at === day && !filled(entry(at)) && keysOn(day).length) at = cur = keysOn(day)[0];
     paintLeft(left);
     paintDay(right, at, left);
   }
@@ -228,20 +239,20 @@
     DAYS.forEach(function (d, i) { week.appendChild(el("span", i === 0 ? "sun" : i === 6 ? "sat" : "", d)); });
     for (var i = dateOf(month).getDay(); i > 0; i--) grid.appendChild(el("span"));
     for (var d = month + "-01"; d.slice(0, 7) === month; d = shift(d, 1)) (function (d) {
-      var w = dateOf(d).getDay(), has = filled(days[d]);
-      var b = button(String(+d.slice(8)), "jr-date" + (w === 0 ? " sun" : w === 6 ? " sat" : "") + (has ? " has" : "") + (d === today ? " today" : ""), function () { go(d); }, dayText(d) + (has ? " 일기 있음" : ""));
+      var w = dateOf(d).getDay(), n = keysOn(d).length, has = n > 0;
+      var b = button(String(+d.slice(8)), "jr-date" + (w === 0 ? " sun" : w === 6 ? " sat" : "") + (has ? " has" : "") + (d === today ? " today" : ""), function () { go(d); }, dayText(d) + (has ? " 일기 " + n + "개" : ""));
       if (d === day) b.setAttribute("aria-current", "date");
       grid.appendChild(b);
     })(d);
     left.appendChild(week); left.appendChild(grid);
 
-    var wrote = Object.keys(days).filter(function (k) { return filled(days[k]); }).sort().reverse();
+    var wrote = Object.keys(days).filter(function (k) { return filled(days[k]); }).sort(order);
     var list = el("div", "jr-month");
-    list.appendChild(el("h3", null, "이달의 일기" + (wrote.length ? " · " + wrote.length + "일" : "")));
+    list.appendChild(el("h3", null, "이달의 일기" + (wrote.length ? " · " + wrote.length + "개" : "")));
     if (!wrote.length) list.appendChild(el("p", "cr-sub", "아직 쓴 일기가 없어요."));
     wrote.forEach(function (k) {
       var b = button("", "jr-row", function () { go(k); });
-      b.appendChild(el("strong", null, +k.slice(8) + "일 " + DAYS[dateOf(k).getDay()]));
+      b.appendChild(el("strong", null, +dayOf(k).slice(8) + "일 " + DAYS[dateOf(dayOf(k)).getDay()]));
       b.appendChild(el("span", null, days[k].text.trim().split("\n")[0].slice(0, 80) || "사진 " + days[k].pics.length + "장"));
       list.appendChild(b);
     });
@@ -254,17 +265,17 @@
   }
 
   function paintDay(right, at, left) {
-    var head = el("div", "dy-bar jr-head"), today = iso(new Date());
-    head.appendChild(button("‹", "att-nav", function () { go(shift(at, -1)); }, "앞 날"));
-    head.appendChild(el("h2", "dy-title", (at.slice(0, 4) === today.slice(0, 4) ? "" : at.slice(0, 4) + "년 ") + dayText(at)));
-    head.appendChild(button("›", "att-nav", function () { go(shift(at, 1)); }, "다음 날"));
-    if (at !== today) head.appendChild(button("오늘", "btn ghost small", function () { go(iso(new Date())); }));
-    right.appendChild(head);
+    var head = el("div", "dy-bar jr-head"), today = iso(new Date()), on = dayOf(at), tabs = el("div", "jr-tabs");
+    head.appendChild(button("‹", "att-nav", function () { go(shift(on, -1)); }, "앞 날"));
+    head.appendChild(el("h2", "dy-title", (on.slice(0, 4) === today.slice(0, 4) ? "" : on.slice(0, 4) + "년 ") + dayText(on)));
+    head.appendChild(button("›", "att-nav", function () { go(shift(on, 1)); }, "다음 날"));
+    if (on !== today) head.appendChild(button("오늘", "btn ghost small", function () { go(iso(new Date())); }));
+    head.appendChild(tabs); right.appendChild(head);
 
     var area = el("textarea", "jr-text"), shots = el("div", "jr-shots"), foot = el("div", "jr-foot"), say = el("p", "dy-status error"), del = null;
     area.value = entry(at).text; area.disabled = !canEdit();
-    area.placeholder = at === today ? "오늘은 어떤 하루였나요?" : "이날은 어떤 하루였나요?";
-    area.setAttribute("aria-label", dayText(at) + " 일기");
+    area.placeholder = on === today ? "오늘은 어떤 하루였나요?" : "이날은 어떤 하루였나요?";
+    area.setAttribute("aria-label", dayText(on) + " 일기");
     // 핸드폰에서는 글 길이만큼 칸이 늘어나고, 컴퓨터에서는 쪽 안에서 넘겨 봅니다
     function grow() {
       if (!window.matchMedia("(max-width: 900px)").matches) { area.style.height = ""; return; }
@@ -298,7 +309,27 @@
       if (!open || pumping || dirty[at]) return;
       ids.forEach(function (id) { window.EZSPACE.removeSealed(PICS + id + ".json").catch(function () {}); });
     }
-    function paintDel() { if (del) del.hidden = !filled(entry(at)); }
+    // 그날 일기가 둘 이상이면 고르는 단추가, 쓴 일기가 있으면 '하나 더 쓰기'가 보입니다
+    function paintDel() {
+      var has = filled(entry(at)), all = keysOn(on);
+      if (del) del.hidden = !has;
+      if (all.indexOf(at) < 0) all = all.concat(at).sort();
+      var look = all.join() + "|" + at + "|" + has;
+      if (tabs.dataset.look === look) return;
+      tabs.dataset.look = look; tabs.textContent = "";
+      if (all.length > 1) {
+        var sw = el("div", "dy-switch");
+        all.forEach(function (k, i) {
+          var b = button("일기 " + (i + 1), "", function () { if (k !== at) go(k); });
+          b.setAttribute("aria-pressed", String(k === at)); sw.appendChild(b);
+        });
+        tabs.appendChild(sw);
+      }
+      if (canEdit() && has) tabs.appendChild(button("+ 하나 더 쓰기", "btn ghost small", function () {
+        go(on + "#" + Date.now());
+        setTimeout(function () { var t = box.querySelector(".jr-text"); if (t) t.focus(); }, 0);
+      }));
+    }
 
     if (canEdit()) {
       var pick = el("input"); pick.type = "file"; pick.accept = "image/*"; pick.multiple = true; pick.hidden = true;
@@ -324,10 +355,11 @@
         pump();
       });
       del = button("일기 지우기", "btn ghost small danger", function () {
-        if (!del.dataset.sure) { del.dataset.sure = "1"; del.textContent = "이날 일기를 지울까요?"; setTimeout(function () { delete del.dataset.sure; del.textContent = "일기 지우기"; }, 4000); return; }
+        if (!del.dataset.sure) { del.dataset.sure = "1"; del.textContent = "이 일기를 지울까요?"; setTimeout(function () { delete del.dataset.sure; del.textContent = "일기 지우기"; }, 4000); return; }
         var ids = entry(at).pics;
         change(at, function (e) { e.text = ""; e.pics = []; });
         area.value = ""; grow(); paintShots(); paintDel(); dropPics(ids);
+        if (keysOn(on).length) go(keysOn(on)[0]);
       });
       foot.appendChild(add); foot.appendChild(pick); foot.appendChild(say); foot.appendChild(del);
     }
@@ -338,9 +370,9 @@
       sync: function () {
         var t = entry(at).text;
         if (area.value !== t) {
-          var tail = area.value.length - area.selectionStart, on = document.activeElement === area;
+          var tail = area.value.length - area.selectionStart, here = document.activeElement === area;
           area.value = t; grow();
-          if (on) area.setSelectionRange(Math.max(0, t.length - tail), Math.max(0, t.length - tail));
+          if (here) area.setSelectionRange(Math.max(0, t.length - tail), Math.max(0, t.length - tail));
         }
         paintShots(); paintDel();
       },
@@ -359,7 +391,7 @@
       for (var i = 0; i < months.length; i += 6) await Promise.all(months.slice(i, i + 6).map(load));
       if (!list.isConnected) return;
       months.forEach(function (k) { Object.keys(M[k].days).forEach(function (d) { if (filled(M[k].days[d])) days.push(d); }); });
-      days.sort().reverse();
+      days.sort(order);
     } catch (e) {
       if (!list.isConnected) return;
       list.textContent = "";
@@ -383,7 +415,10 @@
       hit.forEach(function (d) {
         var e = entry(d), m = +d.slice(0, 4) + "년 " + +d.slice(5, 7) + "월", art = el("article", "jr-one"), body = el("div", "jr-body");
         if (m !== last) { list.appendChild(el("h3", "cr-group", m)); last = m; }
-        art.appendChild(button(+d.slice(8) + "일 (" + DAYS[dateOf(d).getDay()] + ")", "cr-from", function () { go(d); }, dayText(d) + " 일기 열기"));
+        var same = keysOn(dayOf(d)), no = same.length > 1 ? "일기 " + (same.indexOf(d) + 1) : "";
+        var name = button(+dayOf(d).slice(8) + "일 (" + DAYS[dateOf(dayOf(d)).getDay()] + ")", "cr-from", function () { go(d); }, dayText(dayOf(d)) + " " + (no || "일기") + " 열기");
+        if (no) name.appendChild(el("span", "cr-sub", no));
+        art.appendChild(name);
         if (e.text.trim()) { var p = el("p"); lit(p, e.text.trim()); body.appendChild(p); }
         if (e.pics.length) body.appendChild(el("span", "cr-sub", "사진 " + e.pics.length + "장"));
         art.appendChild(body); list.appendChild(art);
@@ -412,7 +447,7 @@
   }
   function reloadNew() {
     sess(DONE, newer);
-    if (open) sess(BACK, JSON.stringify({ day: day, view: view }));
+    if (open) sess(BACK, JSON.stringify({ cur: cur, day: day, view: view }));
     location.reload();
   }
   function paintNew() {
@@ -452,7 +487,7 @@
     space.hidden = true; box.hidden = false;
     var b = null; try { b = JSON.parse(sess(BACK) || "null"); } catch (e) {}
     sess(BACK, null);
-    day = b && b.day || iso(new Date()); month = day.slice(0, 7); view = b && b.view || "write";
+    cur = b && (b.cur || b.day) || iso(new Date()); day = dayOf(cur); month = day.slice(0, 7); view = b && b.view || "write";
     render();
   });
   // 저장이 덜 끝났을 때 잠그면, 저장을 마친 다음에 잠급니다
