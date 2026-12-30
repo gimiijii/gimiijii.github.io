@@ -1272,11 +1272,11 @@ input[type="text"].cr-write.cr-btitle { font-size: 1.3rem; }
 
 /* 예지의 반성과 다짐: 날짜별 일화가 아래로 쌓입니다 */
 .rf-wrap { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 18px; align-items: start; }
-.rf-cal { position: sticky; top: 14px; }
+.rf-cal { position: sticky; top: 58px; }
 .rf-cal[hidden] { display: none; }
 .rf-main { min-width: 0; max-width: 920px; }
 .rf-open { display: none; }
-.rf-day { scroll-margin-top: 14px; }
+.rf-day { scroll-margin-top: calc(var(--rf-top, 0px) + 62px); }
 .rf-day.on h3 { text-decoration: underline; text-decoration-color: var(--accent-line); text-decoration-thickness: 3px; text-underline-offset: 6px; }
 .rf-month { margin: 26px 0 8px; font-size: 1.15rem; }
 .rf-month:first-child { margin-top: 0; }
@@ -1297,8 +1297,20 @@ input[type="text"].cr-write.cr-btitle { font-size: 1.3rem; }
 }
 @media (max-width: 900px) {
   .rf-wrap { display: block; }
-  .rf-day { scroll-margin-top: 150px; }
   .rf-open { display: inline-block; }
   .rf-cal { display: none; }
   .rf-cal.open { display: block; position: fixed; top: auto; bottom: 66px; left: 12px; right: 12px; z-index: 20; max-width: 420px; box-shadow: 0 14px 40px rgba(38, 33, 15, 0.25); }
+}
+.rf-tabs { position: sticky; top: var(--rf-top, 0px); z-index: 6; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 6px 0; background: var(--bg); }
+.rf-tabs .dy-status:empty { display: none; }
+.rf-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.rf-cards > p { grid-column: 1 / -1; margin: 0; }
+.rf-card { font: inherit; color: var(--ink); text-align: left; display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 16px 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
+.rf-card:hover { border-color: var(--accent-line); }
+.rf-card strong { color: var(--accent); font-size: 0.95rem; }
+.rf-text { line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rf-text mark { background: var(--sun); color: var(--on-sun); border-radius: 3px; }
+@media (max-width: 900px) {
+  .rf-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .rf-card { padding: 12px; font-size: 0.93rem; }
 }

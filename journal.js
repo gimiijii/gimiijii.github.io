@@ -15,7 +15,7 @@
   // 하루에 일기를 여러 개 쓰면 두 번째부터는 이름이 "2026-12-30#적기 시작한 시각" 입니다
   // M["2026-12"] = { sha, days: { "2026-12-30": { text, pics:[사진 아이디] } }, base: 마지막으로 저장소와 맞춘 days }
   var M = {}, open = false, view = "write", day = iso(new Date()), cur = day, month = day.slice(0, 7), word = "";
-  var dirty = {}, timer = null, pumping = false, state = ["", ""], statusEl = null, pics = {}, page = null, visit = 0, seenAt = 0, uploading = 0;
+  var dirty = {}, timer = null, pumping = false, state = ["", ""], statusEl = null, pics = {}, page = null, visit = 0, seenAt = 0, uploading = 0, jump = "";
 
   /* ---------- 작은 도구 ---------- */
   function el(tag, cls, text) {
@@ -188,7 +188,19 @@
   function render() {
     if (!open) return;
     box.textContent = ""; page = null;
-    if (STACK) { showStack(); return; }
+    if (STACK) {
+      var tabs = el("div", "rf-tabs"), pickView = el("div", "dy-switch cr-switch"), top = document.querySelector(".top");
+      [["write", "쓰기"], ["all", "모아보기"]].forEach(function (t) {
+        var b = button(t[1], "", function () { if (view !== t[0]) { pump(); view = t[0]; render(); } });
+        b.setAttribute("aria-pressed", String(view === t[0]));
+        pickView.appendChild(b);
+      });
+      tabs.appendChild(pickView); box.appendChild(tabs);
+      // 핸드폰에서는 사이트 메뉴가 위에 붙어 있으므로 그 아래에 탭을 붙입니다
+      box.style.setProperty("--rf-top", (window.matchMedia("(max-width: 900px)").matches && top ? top.offsetHeight : 0) + "px");
+      if (view === "write") showStack(); else showCards();
+      return;
+    }
     var bar = el("div", "dy-bar jr-bar"), sw = el("div", "dy-switch cr-switch");
     [["write", "일기 쓰기"], ["all", "모아보기"]].forEach(function (t) {
       var b = button(t[1], "", function () { if (view !== t[0]) { pump(); view = t[0]; render(); } });
@@ -208,6 +220,53 @@
     Object.keys(M).concat(iso(new Date()).slice(0, 7)).forEach(function (k) { if (months.indexOf(k) < 0) months.push(k); });
     for (var i = 0; i < months.length; i += 6) await Promise.all(months.slice(i, i + 6).map(load));
   }
+  // 찾는 말을 노랗게 표시하며 글을 넣습니다
+  function lit(host, text) {
+    var w = word.trim().toLowerCase(), low = text.toLowerCase(), i = 0, j;
+    if (w && low.length === text.length) while ((j = low.indexOf(w, i)) >= 0) {
+      host.appendChild(document.createTextNode(text.slice(i, j))); host.appendChild(el("mark", null, text.slice(j, j + w.length))); i = j + w.length;
+    }
+    host.appendChild(document.createTextNode(text.slice(i)));
+  }
+  // 모아보기: 일화 카드를 가로로 나란히, 최근 날부터
+  async function showCards() {
+    var q = el("input", "cr-search"), count = el("p", "cr-sub"), list = el("div", "rf-cards");
+    q.type = "search"; q.placeholder = "일화에서 찾기"; q.value = word; q.setAttribute("aria-label", "일화에서 찾기");
+    statusEl = el("p"); statusEl.setAttribute("role", "status");
+    box.querySelector(".rf-tabs").appendChild(statusEl); box.querySelector(".rf-tabs").classList.add("jr-bar");
+    status(state[0], state[1]); paintNew();
+    box.appendChild(q); box.appendChild(count); box.appendChild(list);
+    wait(list, "일화를 모으는 중입니다…");
+    try { await loadAll(); }
+    catch (e) {
+      if (!list.isConnected) return;
+      list.textContent = "";
+      list.appendChild(el("p", "dy-status error", "일화를 모으지 못했어요. 인터넷을 확인해 주세요."));
+      list.appendChild(button("다시 불러오기", "btn ghost small", render));
+      return;
+    }
+    if (!list.isConnected) return;
+    function paint() {
+      word = q.value;
+      var w = word.trim().toLowerCase(), all = savedKeys().sort(order), hit = all.filter(function (k) { return !w || entry(k).text.toLowerCase().indexOf(w) >= 0; }), year = iso(new Date()).slice(0, 4);
+      count.textContent = w ? "찾은 일화 " + hit.length + "개" : all.length ? "일화 " + all.length + "개" : "";
+      list.textContent = "";
+      if (!hit.length) list.appendChild(el("p", "cr-sub", w ? "그 말이 들어간 일화가 없어요." : "일화를 쓰면 여기에 모여요."));
+      hit.forEach(function (k) {
+        var d = dayOf(k), c = button("", "rf-card", function () { pump(); jump = k; view = "write"; render(); }), p = el("span", "rf-text");
+        c.appendChild(el("strong", null, (d.slice(0, 4) === year ? "" : d.slice(0, 4) + "년 ") + dayText(d)));
+        lit(p, entry(k).text.trim()); c.appendChild(p); list.appendChild(c);
+      });
+    }
+    q.addEventListener("input", paint);
+    page = { day: "", sync: paint, marks: function () {} };
+    paint(); window.scrollTo(0, 0);
+  }
+  function savedKeys() {
+    var out = [];
+    Object.keys(M).forEach(function (m) { Object.keys(M[m].days).forEach(function (k) { if (filled(M[m].days[k])) out.push(k); }); });
+    return out.sort();
+  }
   async function showStack() {
     var paper = el("div", "dy-page rf-paper"), bar = el("div", "jr-bar rf-bar"), areas = {}, blank = {}, late = false;
     var wrap = el("div", "rf-wrap"), cal = el("div", "dy-page rf-cal jr-left"), main = el("div", "rf-main"), shown = iso(new Date()).slice(0, 7), picked = "", days = {};
@@ -224,11 +283,6 @@
       return;
     }
     if (!paper.isConnected) return;
-    function saved() {
-      var out = [];
-      Object.keys(M).forEach(function (m) { Object.keys(M[m].days).forEach(function (k) { if (filled(M[m].days[k])) out.push(k); }); });
-      return out.sort();
-    }
     // 여러 칸의 높이를 한꺼번에 글 길이에 맞춥니다
     function fit(list) {
       var y = window.scrollY;
@@ -256,7 +310,7 @@
       return li;
     }
     function paint() {
-      var keys = saved(), last = "", side = null, month = "";
+      var keys = savedKeys(), last = "", side = null, month = "";
       Object.keys(blank).forEach(function (k) { if (keys.indexOf(k) < 0) keys.push(k); });
       keys.sort(); late = false; areas = {}; days = {}; paper.textContent = "";
       if (!keys.length) paper.appendChild(el("p", "cr-sub", "아직 쓴 글이 없어요."));
@@ -304,7 +358,7 @@
     page = {
       day: "",
       sync: function () {
-        var keys = saved();
+        var keys = savedKeys();
         if (keys.some(function (k) { return !areas[k]; })) late = true;
         Object.keys(areas).forEach(function (k) {
           var a = areas[k], t = entry(k).text;
@@ -319,7 +373,11 @@
       marks: function () { if (cal.isConnected && !cal.contains(document.activeElement)) paintCal(); }
     };
     paintNew();
-    window.scrollTo(0, document.documentElement.scrollHeight);
+    if (jump && areas[jump]) {   // 모아보기에서 고른 일화로 갑니다
+      picked = dayOf(jump); shown = jump.slice(0, 7); paint(); paintCal();
+      areas[jump].scrollIntoView({ block: "center" });
+    } else window.scrollTo(0, document.documentElement.scrollHeight);
+    jump = "";
     var wide = window.innerWidth;
     window.addEventListener("resize", function () { if (paper.isConnected && window.innerWidth !== wide) { wide = window.innerWidth; fit(Object.keys(areas).map(function (k) { return areas[k]; })); } });
   }
@@ -526,13 +584,6 @@
       list.appendChild(el("p", "dy-status error", "일기를 모으지 못했어요. 인터넷을 확인해 주세요."));
       list.appendChild(button("다시 불러오기", "btn ghost small", render));
       return;
-    }
-    function lit(host, text) {
-      var w = word.trim().toLowerCase(), low = text.toLowerCase(), i = 0, j;
-      if (w && low.length === text.length) while ((j = low.indexOf(w, i)) >= 0) {
-        host.appendChild(document.createTextNode(text.slice(i, j))); host.appendChild(el("mark", null, text.slice(j, j + w.length))); i = j + w.length;
-      }
-      host.appendChild(document.createTextNode(text.slice(i)));
     }
     function paint() {
       word = q.value;
