@@ -1175,3 +1175,19 @@ input[type="text"].cr-write.cr-btitle { font-size: 1.3rem; }
   .cr-cols, .cr-record { grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1fr); column-gap: 8px; padding-right: 24px; }
   .cr-record > .dy-x { min-width: 22px; width: 22px; } .cr-record > .dy-x[data-sure] { width: auto; }
 }
+/* 문구 모아보기: 책 이름 · 문구 · 내 생각이 한 줄, 문구마다 아래로 쌓입니다 */
+.cr-qwrap { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.cr-qwrap[hidden] { display: none; }
+.cr-qhead, .cr-quotes li { display: grid; grid-template-columns: minmax(0, 0.42fr) minmax(0, 1fr) minmax(0, 1fr); column-gap: 24px; padding: 14px 20px; align-items: start; }
+.cr-qhead { padding: 10px 20px; border-bottom: 1px solid var(--accent-line); font-size: 0.88rem; font-weight: 600; color: var(--muted); }
+.cr-quotes { columns: auto; }
+.cr-quotes li { margin: 0; background: none; border: 0; border-radius: 0; }
+.cr-quotes li + li { border-top: 1px solid var(--line); }
+.cr-quotes .cr-from { margin: 0; font-size: 0.95rem; line-height: 1.65; overflow-wrap: anywhere; }
+.cr-from .cr-sub { display: block; font-weight: 400; }
+.cr-qmemo { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .cr-switch button { flex: 1 1 auto; font-size: 0.86rem; }
+  .cr-qhead, .cr-quotes li { grid-template-columns: 64px minmax(0, 1fr) minmax(0, 1fr); column-gap: 10px; padding: 12px; font-size: 0.93rem; }
+  .cr-quotes .cr-from { font-size: 0.88rem; }
+}
