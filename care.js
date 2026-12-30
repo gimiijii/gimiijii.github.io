@@ -13,9 +13,10 @@
   var TABS = [["ex", "운동"], ["books", "책"], ["wish", "가지고 싶은 것"]];
 
   // { ex:[{id, at:"YYYY-MM-DDTHH:MM", nt:1(시각 없이 날짜만), kind, min, kcal, km, memo, src}], books:[...], wish:[...], gone:[지운 가져온 운동의 at] }
-  // books 에는 두 가지가 있습니다. 일정표에 적은 그날의 기록: {id, day, title, memo, end:1(다 읽음)} / 책 카드: {id, title, author, st, date, star, memo, pic}
+  // books 에는 두 가지가 있습니다. 책: {id, title, author, st:"now"|"done", date, star, memo, pic} / 독서기록: {id, day:"적은 날", book:책 id, page, quote:좋아하는 문구, memo:내 생각}
+  // (book 이 없는 옛 기록은 title 로 책을 찾습니다. end:1 은 그날 다 읽었다는 옛 표시)
   var D = null, sha = null, tab = "ex", month = iso(new Date()).slice(0, 7);
-  var ops = [], pumping = false, state = ["", ""], statusEl = null, pics = {}, week = monday(iso(new Date())), exView = "week", bookView = "week", turn = 0, late = false, pend = {}, note = "", helpOpen = false, dlg = null;
+  var ops = [], pumping = false, state = ["", ""], statusEl = null, pics = {}, week = monday(iso(new Date())), exView = "week", bookView = "list", openBook = null, bookWord = "", turn = 0, late = false, pend = {}, note = "", helpOpen = false, dlg = null;
 
   /* ---------- 작은 도구 ---------- */
   function el(tag, cls, text) {
@@ -99,7 +100,7 @@
     statusEl.className = "dy-status" + (kind ? " " + kind : "");
     if (kind === "error") statusEl.appendChild(button("다시 저장", "btn ghost small", pump));
   }
-  function writing() { return Object.keys(pend).length > 0 || !!(document.activeElement && document.activeElement.closest && document.activeElement.closest(".cr-line")); }
+  function writing() { return Object.keys(pend).length > 0 || !!(document.activeElement && document.activeElement.closest && document.activeElement.closest(".cr-line, .cr-book")); }
   function flushLines() { Object.keys(pend).forEach(function (k) { pend[k](); }); }
   document.addEventListener("focusout", function () { setTimeout(function () { if (late && D && !writing()) { late = false; render(); } }, 0); });
   document.addEventListener("visibilitychange", function () { if (document.hidden) flushLines(); });
@@ -213,7 +214,7 @@
     if (add.length) {
       add.forEach(function (x) { x.id = newId(); });
       var newest = add.reduce(function (a, x) { return x.at > a ? x.at : a; }, "");
-      month = newest.slice(0, 7); week = monday(newest.slice(0, 10));
+      openBook = null; month = newest.slice(0, 7); week = monday(newest.slice(0, 10));
       tab = "ex";
       note = "운동 " + add.length + "개를 새로 넣었어요." + (add.length < list.length ? " 이미 있던 " + (list.length - add.length) + "개는 건너뛰었어요." : "");
       commit(function (d) {
@@ -445,17 +446,6 @@
     });
   }
   function sameBook(a, b) { function k(t) { return String(t || "").replace(/\s+/g, "").toLowerCase(); } return k(a) === k(b); }
-  function editBook(x) {
-    editor("books", x ? "책 고치기" : "책 추가", x || { st: "done", date: iso(new Date()) }, [
-      ["title", "책 이름", "text", ""], ["author", "지은이", "text", ""], ["st", "상태", "select", [["done", "다 읽음"], ["now", "읽는 중"]]],
-      ["date", "다 읽은 날 (읽는 중이면 시작한 날)", "date"], ["star", "마음에 든 정도", "star"], ["memo", "남기고 싶은 말", "area", ""], ["pic", "표지 사진", "photo"]
-    ], function (d) {
-      if (!String(d.title || "").trim()) return "책 이름을 적어 주세요.";
-      d.title = d.title.trim();
-      var from = x && x.title;
-      if (from && from !== d.title) commit(function (all) { all.books = all.books.map(function (y) { return y.day && sameBook(y.title, from) ? Object.assign({}, y, { title: d.title }) : y; }); }, true);
-    });
-  }
   function editWish(x) {
     editor("wish", x ? "고치기" : "가지고 싶은 것 추가", x || {}, [
       ["title", "이름", "text", ""], ["price", "가격 (원)", "number", "예: 35000"], ["url", "링크", "url", "https://"], ["memo", "메모", "area", ""], ["pic", "사진", "photo"]
@@ -473,7 +463,7 @@
     box.textContent = "";
     var bar = el("div", "dy-bar cr-bar"), sw = el("div", "dy-switch cr-switch");
     TABS.forEach(function (t) {
-      var b = button(t[1], "", function () { flushLines(); tab = t[0]; note = ""; render(); });
+      var b = button(t[1], "", function () { flushLines(); tab = t[0]; note = ""; openBook = null; render(); });
       b.setAttribute("aria-pressed", String(tab === t[0]));
       sw.appendChild(b);
     });
@@ -709,82 +699,236 @@
     };
     return c;
   }
-  function bookLine(ul, date, x) {
-    x = Object.assign({}, x || { day: date });
-    var li = line(ul, "books", x, function () {
-      x.title = title.value.trim();
-      if (memo.value.trim()) x.memo = memo.value.trim(); else delete x.memo;
-      if (ck.checked) x.end = 1; else delete x.end;
-      return !!x.title;
-    });
-    li.classList.add("book");
-    var title = li.input("cr-name", x.title || "", "책 이름", dayText(date) + " 읽은 책"); title.setAttribute("list", "cr-titles");
-    var memo = li.input("cr-say", x.memo || "", "남기고 싶은 말", dayText(date) + " 책에 남기고 싶은 말");
-    var lab = el("label", "cr-got"), ck = el("input"); ck.type = "checkbox"; ck.checked = !!x.end; ck.disabled = !canEdit(); ck.addEventListener("change", li.later);
-    lab.appendChild(ck); lab.appendChild(document.createTextNode("다 읽음")); li.appendChild(lab);
-    return li.end();
-  }
-  // 일정표에 적은 날들과 책 카드를 책 이름으로 묶습니다 (띄어쓰기는 달라도 같은 책으로 봅니다)
+  // 책과 독서기록을 묶습니다. 읽는 중인 책이 먼저, 다음은 최근에 읽은 순서입니다
   function library() {
     var all = [];
-    D.books.filter(function (x) { return !x.day; }).forEach(function (x) { all.push({ card: x, title: x.title, days: [] }); });
-    D.books.filter(function (x) { return x.day; }).sort(function (a, b) { return a.day < b.day ? -1 : 1; }).forEach(function (x) {
-      var b = all.find(function (y) { return sameBook(y.title, x.title); });
-      if (!b) { b = { card: null, title: x.title, days: [] }; all.push(b); }
-      b.days.push(x);
+    D.books.filter(function (x) { return !x.day; }).forEach(function (x) { all.push({ card: x, title: x.title, notes: [] }); });
+    D.books.filter(function (x) { return x.day; }).forEach(function (x) {
+      var b = all.find(function (y) { return x.book ? !!y.card && y.card.id === x.book : sameBook(y.title, x.title); });
+      if (!b) { b = { card: null, title: x.title || "이름 없는 책", notes: [] }; all.push(b); }
+      b.notes.push(x);
     });
     all.forEach(function (b) {
-      var end = b.days.filter(function (x) { return x.end; }).pop(), c = b.card || {};
-      b.done = !!end || (!!b.card && c.st !== "now");
-      b.date = end ? end.day : b.done ? c.date || "" : b.days.length ? b.days[b.days.length - 1].day : c.date || "";
+      var end = b.notes.filter(function (x) { return x.end; }).map(function (x) { return x.day; }).sort().pop(), c = b.card || {};
+      b.notes.sort(byPage);
+      b.done = c.st === "done" || !!end;
+      b.date = end || c.date || b.notes.map(function (x) { return x.day; }).sort()[0] || "";
     });
-    return all;
+    return all.sort(function (a, b) { return a.done !== b.done ? (a.done ? 1 : -1) : a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+  }
+  // 쪽수 순서로, 쪽수가 없으면 적은 순서로 뒤에 둡니다
+  function byPage(a, b) { return (num(a.page) || 1e9) - (num(b.page) || 1e9) || (a.day < b.day ? -1 : a.day > b.day ? 1 : 0); }
+  function goBook(b) { flushLines(); note = ""; if (!openBook) history.pushState({ cr: 1 }, ""); openBook = b; render(); window.scrollTo(0, 0); }
+  function closeBook() { if (history.state && history.state.cr) history.back(); else { flushLines(); openBook = null; render(); } }
+  window.addEventListener("popstate", function () { if (D && openBook) { flushLines(); openBook = null; render(); } });
+  function refOf(b) { return b.card ? { id: b.card.id } : { title: b.title }; }
+  function dateText(s) { var p = s.split("-"); return p[0] + ". " + +p[1] + ". " + +p[2] + "."; }
+  function bookTools(title) {
+    pager(title, null, [["list", "책 목록"], ["quotes", "문구 모아보기"]], bookView, function (v) { bookView = v; },
+      canEdit() && bookView === "list" ? [button("책 추가", "btn small", function () { goBook({ fresh: 1 }); })] : []);
   }
   function showBooks() {
-    var wk = bookView === "week", lib = library(), done = lib.filter(function (b) { return b.done; }), now = lib.filter(function (b) { return !b.done; });
-    pager(wk ? weekTitle() : "읽은 책 " + done.length + "권", wk ? stepWeek : null, [["week", "일정표"], ["all", "모아보기"]], bookView, function (v) { bookView = v; },
-      !wk && canEdit() ? [button("책 추가", "btn small", function () { editBook(null); })] : []);
-    if (wk) {
-      options("cr-titles", now.concat(done).map(function (b) { return b.title; }));
-      planner("책", function (date, ul) {
-        var mine = D.books.filter(function (x) { return x.day === date; });
-        mine.forEach(function (x) { bookLine(ul, date, x); });
-        if (!mine.length && canEdit()) bookLine(ul, date, null);
-        return function () { return bookLine(ul, date, null); };
-      });
-      return;
-    }
-    if (!lib.length) { box.appendChild(empty("일정표에 읽은 책을 적으면 여기에 저절로 모여요.")); return; }
-    var groups = {};
-    done.forEach(function (b) { var k = b.date ? b.date.slice(0, 4) + "년에 읽은 책" : "날짜 없음"; (groups[k] = groups[k] || []).push(b); });
-    function shelf(name, list) {
-      box.appendChild(el("h3", "cr-group", name + " · " + list.length + "권"));
-      var ul = el("ul", "cr-cards");
-      list.sort(function (a, b) { return a.date < b.date ? 1 : -1; }).forEach(function (b) {
-        var x = b.card || { title: b.title }, p = b.date ? b.date.split("-") : null;
-        var c = cardOf(x, "book", function () {
-          editBook(b.card || { title: b.title, st: b.done ? "done" : "now", date: b.date });
-        });
-        var sub = [x.author, p ? +p[1] + "월 " + +p[2] + "일" + (b.done ? "" : "까지") : "", b.days.length ? b.days.length + "일 읽음" : ""].filter(Boolean).join(" · ");
-        if (sub) c.body.appendChild(el("span", "cr-sub", sub));
-        if (x.star) { var s = el("span", "cr-hearts", "♥".repeat(x.star)); s.setAttribute("aria-label", "하트 " + x.star + "개"); s.setAttribute("role", "img"); c.body.appendChild(s); }
-        c.done();
-        var said = b.days.filter(function (d) { return d.memo; });
-        if (said.length) {
-          var dl = el("ul", "cr-said");
-          said.forEach(function (d) {
-            var li = el("li"), q = d.day.split("-");
-            li.appendChild(button(+q[1] + "/" + +q[2], "", function () { week = monday(d.day); bookView = "week"; render(); }, dayText(d.day) + " 일정표로 가기"));
-            li.appendChild(el("span", null, d.memo)); dl.appendChild(li);
-          });
-          c.body.insertBefore(dl, c.body.lastChild);
-        }
-        ul.appendChild(c);
+    if (openBook) { showBook(); return; }
+    if (bookView === "quotes") { showQuotes(); return; }
+    var lib = library(), done = lib.filter(function (b) { return b.done; });
+    bookTools("읽은 책 " + done.length + "권");
+    if (!lib.length) { box.appendChild(empty("'책 추가'를 눌러 첫 책을 적어 보세요.")); return; }
+    var groups = [["읽는 중", lib.filter(function (b) { return !b.done; })]];
+    done.forEach(function (b) {
+      var k = b.date ? b.date.slice(0, 4) + "년에 읽은 책" : "날짜 없음", g = groups.find(function (x) { return x[0] === k; });
+      if (g) g[1].push(b); else groups.push([k, [b]]);
+    });
+    groups.forEach(function (g) {
+      if (!g[1].length) return;
+      box.appendChild(el("h3", "cr-group", g[0] + " · " + g[1].length + "권"));
+      var ul = el("ul", "cr-list");
+      g[1].forEach(function (b) {
+        var c = b.card || {}, li = el("li"), row = button("", "cr-row-btn", function () { goBook(refOf(b)); }), cover = el("span", "cr-cover");
+        if (c.pic) cover.appendChild(picture(c.pic, ""));
+        var name = el("span", "cr-main"); name.appendChild(el("strong", null, b.title)); if (c.author) name.appendChild(el("span", "cr-sub", c.author));
+        row.appendChild(cover); row.appendChild(name);
+        if (c.star) { var h = el("span", "cr-hearts", "♥".repeat(c.star)); h.setAttribute("role", "img"); h.setAttribute("aria-label", "하트 " + c.star + "개"); row.appendChild(h); }
+        row.appendChild(el("span", "cr-sub cr-when", b.date ? dateText(b.date) + (b.done ? "" : " 시작") : ""));
+        row.appendChild(el("span", "cr-sub cr-count", b.notes.length ? "기록 " + b.notes.length + "개" : ""));
+        li.appendChild(row); ul.appendChild(li);
       });
       box.appendChild(ul);
+    });
+  }
+
+  /* ---------- 책 한 권의 독서기록장: 왼쪽은 책, 오른쪽은 기록 ---------- */
+  function growArea(a) { a.style.height = "auto"; if (a.scrollHeight) a.style.height = a.scrollHeight + 2 + "px"; }
+  // 적고 잠시 뒤나 화면을 떠날 때 저장합니다
+  function later(save) {
+    var key = newId(), t = null;
+    function now() { clearTimeout(t); delete pend[key]; if (D) save(); }
+    return { soon: function () { clearTimeout(t); pend[key] = now; t = setTimeout(now, 1200); }, now: now, stop: function () { clearTimeout(t); delete pend[key]; } };
+  }
+  function writeIn(tag, cls, value, tip, aria, saver) {
+    var i = el(tag, "cr-write " + cls); if (tag === "input") i.type = "text"; else i.rows = 1;
+    i.value = value || ""; i.placeholder = tip; i.disabled = !canEdit(); i.setAttribute("aria-label", aria); i.autocomplete = "off";
+    i.addEventListener("input", function () { if (tag === "textarea") growArea(i); saver.soon(); });
+    return i;
+  }
+  function showBook() {
+    var lib = library(), at = lib.findIndex(function (b) { return openBook.id ? !!b.card && b.card.id === openBook.id : openBook.title ? !b.card && sameBook(b.title, openBook.title) : false; });
+    if (at < 0 && !openBook.fresh) { openBook = null; showBooks(); return; }
+    var b = at < 0 ? { card: null, title: "", notes: [], done: false, date: iso(new Date()) } : lib[at];
+    var c = Object.assign({ title: b.title }, b.card, { st: b.done ? "done" : "now", date: b.date });
+    var saver = later(function () { keep(true); });
+    // 책을 저장합니다. 옛 기록은 이때 이 책의 id로 묶어 둡니다
+    function keep(changed) {
+      var name = title.value.trim();
+      if (!c.id && !name && !changed) name = "이름 없는 책";
+      if (name) c.title = name; else if (!c.id) { if (!has()) return false; c.title = "이름 없는 책"; }
+      if (author.value.trim()) c.author = author.value.trim(); else delete c.author;
+      if (all.value.trim()) c.memo = all.value.trim(); else delete c.memo;
+      if (!c.id) { c.id = newId(); openBook = { id: c.id }; if (del) del.hidden = false; }
+      var old = b.notes.filter(function (x) { return !x.book || x.end; }).map(function (x) { return x.id; });
+      if (old.length) commit(function (d) { d.books = d.books.map(function (x) { if (old.indexOf(x.id) < 0) return x; var y = Object.assign({}, x, { book: c.id }); delete y.end; delete y.title; return y; }); }, true);
+      b.notes.forEach(function (x) { x.book = c.id; });
+      put("books", Object.assign({}, c), true);
+      return true;
     }
-    if (now.length) shelf("읽는 중", now);
-    Object.keys(groups).sort().reverse().forEach(function (k) { shelf(k, groups[k]); });
+    function has() { return !!(author.value.trim() || all.value.trim() || c.star || c.pic); }
+
+    var tools = el("div", "dy-bar cr-pager cr-flip"), side = el("div", "cr-right");
+    tools.appendChild(button("‹ 책 목록", "btn ghost small", closeBook));
+    if (at >= 0 && lib.length > 1) {
+      var flip = function (n) { flushLines(); note = ""; turn = n; openBook = refOf(lib[(at + n + lib.length) % lib.length]); render(); };
+      side.appendChild(el("span", "cr-sub", (at + 1) + " / " + lib.length));
+      side.appendChild(button("‹", "att-nav", function () { flip(-1); }, "앞 책으로 넘기기"));
+      side.appendChild(button("›", "att-nav", function () { flip(1); }, "다음 책으로 넘기기"));
+    }
+    tools.appendChild(side); box.appendChild(tools);
+
+    var spread = el("div", "dy-spread cr-week cr-book" + (turn ? (turn > 0 ? " next" : " prev") : "")), left = el("div", "dy-page cr-about"), rings = el("div", "dy-rings"), right = el("div", "dy-page cr-notes");
+    turn = 0; rings.setAttribute("aria-hidden", "true");
+    var title = writeIn("input", "cr-btitle", b.title, "책 이름", "책 이름", saver), author = writeIn("input", "", c.author, "지은이", "지은이", saver);
+    var all = writeIn("textarea", "", c.memo, "다 읽고 남기고 싶은 말", "다 읽고 남기고 싶은 말", saver);
+    var pic = el("div", "cr-photo"), say = el("p", "dy-status error");
+    function paintPic() {
+      pic.textContent = "";
+      if (c.pic) pic.appendChild(picture(c.pic, c.title + " 표지"));
+      if (!canEdit()) return;
+      var f = el("input"); f.type = "file"; f.accept = "image/*"; f.hidden = true;
+      var go = button(c.pic ? "표지 바꾸기" : "표지 사진 넣기", "btn ghost small", function () { f.click(); });
+      f.addEventListener("change", async function () {
+        if (!f.files[0]) return;
+        go.disabled = true; go.textContent = "올리는 중…"; say.textContent = "";
+        try {
+          var src = await shrink(f.files[0]), id = newId(), before = c.pic;
+          await window.EZSPACE.writeSealed("data/care/" + id + ".json", { src: src }, null);
+          if (!D) return;
+          pics[id] = Promise.resolve(src); c.pic = id; keep();
+          if (before) window.EZSPACE.removeSealed("data/care/" + before + ".json").catch(function () {});
+        } catch (e) { say.textContent = "사진을 올리지 못했어요. JPG나 PNG로 다시 골라 주세요."; }
+        paintPic();
+      });
+      pic.appendChild(go); pic.appendChild(f);
+    }
+    var stRow = el("div", "cr-row"), sw = el("div", "dy-switch"), date = el("input", "cr-date"), dlab = el("label", "cr-sub");
+    date.type = "date"; date.id = "cr-bdate"; date.value = c.date; date.disabled = !canEdit(); dlab.htmlFor = date.id;
+    [["now", "읽는 중"], ["done", "다 읽음"]].forEach(function (o) {
+      var x = button(o[1], "", function () { if (c.st === o[0]) return; c.st = o[0]; if (o[0] === "done") { c.date = iso(new Date()); date.value = c.date; } paintSt(); if (title.value.trim() || c.id) keep(); });
+      x.disabled = !canEdit(); x.dataset.st = o[0]; sw.appendChild(x);
+    });
+    function paintSt() { Array.prototype.forEach.call(sw.children, function (x) { x.setAttribute("aria-pressed", String(x.dataset.st === c.st)); }); dlab.textContent = c.st === "done" ? "다 읽은 날" : "시작한 날"; }
+    date.addEventListener("change", function () { if (date.value) { c.date = date.value; if (title.value.trim() || c.id) keep(); } });
+    paintSt(); stRow.appendChild(sw); stRow.appendChild(dlab); stRow.appendChild(date);
+    var stars = el("div", "cr-stars");
+    function paintStars() { Array.prototype.forEach.call(stars.children, function (x, i) { x.textContent = i < (c.star || 0) ? "♥" : "♡"; x.setAttribute("aria-pressed", String(i < (c.star || 0))); }); }
+    [1, 2, 3, 4, 5].forEach(function (n) { var x = button("♡", "", function () { c.star = c.star === n ? 0 : n; paintStars(); keep(); }, "하트 " + n + "개"); x.disabled = !canEdit(); stars.appendChild(x); });
+    paintStars(); paintPic();
+    [title, author, stRow, stars, pic, say, all].forEach(function (n) { left.appendChild(n); });
+    var del = null;
+    if (canEdit()) {
+      del = button("책 지우기", "btn ghost small danger cr-del", function () {
+        if (!del.dataset.sure) { del.dataset.sure = "1"; del.textContent = "기록까지 모두 지울까요?"; return; }
+        saver.stop(); Object.keys(pend).forEach(function (k) { delete pend[k]; });
+        var id = c.id, ids = b.notes.map(function (x) { return x.id; }), p = c.pic;
+        openBook = { gone: 1 };
+        commit(function (d) { d.books = d.books.filter(function (x) { return x.id !== id && x.book !== id && ids.indexOf(x.id) < 0; }); }, true);
+        if (p) window.EZSPACE.removeSealed("data/care/" + p + ".json").catch(function () {});
+        closeBook();
+      });
+      del.hidden = at < 0; left.appendChild(del);
+    }
+
+    var head = el("div", "cr-day-top"), list = el("ul", "cr-records");
+    head.appendChild(el("h3", null, "독서기록"));
+    right.appendChild(head); right.appendChild(list);
+    function record(x, first) {
+      x = Object.assign({}, x || { day: iso(new Date()) });
+      var li = el("li", "cr-record"), sv = later(function () {
+        ["page", "quote", "memo"].forEach(function (k) { var v = f[k].value.trim(); if (k === "page") v = v.replace(/\s*쪽$/, ""); if (v) x[k] = v; else delete x[k]; });
+        if (!x.page && !x.quote && !x.memo) { if (x.id) { drop("books", x, true); delete x.id; } return; }
+        if (!c.id) keep();
+        if (!x.id) { x.id = newId(); when.hidden = false; }
+        x.book = c.id; delete x.title; delete x.end;
+        put("books", Object.assign({}, x), true);
+      }), f = {};
+      var top = el("div", "cr-rtop"), when = el("span", "cr-sub", dateText(x.day));
+      f.page = writeIn("input", "cr-page", x.page, "쪽수", "쪽수", sv); f.page.inputMode = "numeric";
+      f.quote = writeIn("textarea", "cr-quote", x.quote, "좋아하는 문구", "좋아하는 문구", sv);
+      f.memo = writeIn("textarea", "", x.memo, "그에 대한 내 생각", "그에 대한 내 생각", sv);
+      top.appendChild(f.page); top.appendChild(el("span", "cr-unit", "쪽")); top.appendChild(when); when.hidden = !x.id;
+      f.page.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); f.quote.focus(); } });
+      li.appendChild(top); li.appendChild(f.quote); li.appendChild(f.memo);
+      if (canEdit()) {   // 지우기 단추는 맨 뒤에 두어, Tab으로 쪽수 → 문구 → 생각 순서로 갑니다
+        var no = button("×", "dy-x", function () {
+          if ((x.id || f.quote.value.trim() || f.memo.value.trim()) && !no.dataset.sure) { no.dataset.sure = "1"; no.textContent = "지울까요?"; setTimeout(function () { delete no.dataset.sure; no.textContent = "×"; }, 4000); return; }
+          sv.stop(); if (x.id) drop("books", x, true); li.remove();
+        }, "이 기록 지우기");
+        li.appendChild(no);
+      }
+      if (first) list.insertBefore(li, list.firstChild); else list.appendChild(li);
+      growArea(f.quote); growArea(f.memo);
+      li.start = f.page; return li;
+    }
+    spread.appendChild(left); spread.appendChild(rings); spread.appendChild(right); box.appendChild(spread);
+    b.notes.forEach(function (x) { record(x); });
+    if (canEdit()) {
+      if (!b.notes.length) record(null);
+      head.appendChild(button("+ 기록 추가", "btn small", function () { var li = record(null, true); li.start.focus(); }));
+    }
+    growArea(all);
+    if (openBook.fresh) title.focus();
+    if (openBook.rec) { var i = b.notes.findIndex(function (x) { return x.id === openBook.rec; }); delete openBook.rec; if (i >= 0) { var to = list.children[i]; to.classList.add("found"); setTimeout(function () { to.scrollIntoView({ block: "center" }); }, 0); } }
+  }
+
+  /* ---------- 좋아하는 문구 모아보기: 키워드가 들어간 문구만 골라 봅니다 (띄어쓰기는 달라도 찾습니다) ---------- */
+  function showQuotes() {
+    var found = [];
+    library().forEach(function (b) { b.notes.forEach(function (x) { if (x.quote) found.push({ b: b, x: x }); }); });
+    bookTools("좋아하는 문구 " + found.length + "개");
+    if (!found.length) { box.appendChild(empty("책의 독서기록에 좋아하는 문구를 적으면 여기에 모여요.")); return; }
+    var inp = el("input", "cr-search"), count = el("p", "cr-sub"), ul = el("ul", "cr-quotes");
+    inp.type = "search"; inp.placeholder = "키워드를 적어 보세요. 예: 사랑"; inp.setAttribute("aria-label", "문구 찾기"); inp.value = bookWord;
+    count.setAttribute("role", "status");
+    function tight(t) { return t.replace(/\s+/g, "").toLowerCase(); }
+    // 찾은 글자를 노랗게 칠합니다
+    function painted(text, words) {
+      var p = el("p", "cr-qtext"), map = [], flat = "", on = [];
+      Array.prototype.forEach.call(text, function (ch, i) { if (!/\s/.test(ch)) { flat += ch.toLowerCase().charAt(0); map.push(i); } });
+      words.forEach(function (w) { for (var i = flat.indexOf(w); i >= 0; i = flat.indexOf(w, i + 1)) for (var j = map[i]; j <= map[i + w.length - 1]; j++) on[j] = 1; });
+      for (var i = 0; i < text.length;) { var j = i; while (j < text.length && !on[j] === !on[i]) j++; p.appendChild(on[i] ? el("mark", null, text.slice(i, j)) : document.createTextNode(text.slice(i, j))); i = j; }
+      return p;
+    }
+    function paint() {
+      var words = bookWord.trim().split(/\s+/).map(tight).filter(Boolean);
+      var hit = found.filter(function (q) { var t = tight(q.x.quote); return words.every(function (w) { return t.indexOf(w) >= 0; }); });
+      ul.textContent = "";
+      count.textContent = words.length ? (hit.length ? "찾은 문구 " + hit.length + "개" : "이 키워드가 들어간 문구가 없어요.") : "";
+      hit.forEach(function (q) {
+        var li = el("li"); li.appendChild(painted(q.x.quote, words));
+        if (q.x.memo) li.appendChild(el("p", "cr-memo", q.x.memo));
+        li.appendChild(button(q.b.title + (q.x.page ? " · " + q.x.page.replace(/\s*쪽$/, "") + "쪽" : ""), "cr-from", function () { goBook(Object.assign(refOf(q.b), { rec: q.x.id })); }, q.b.title + " 독서기록으로 가기"));
+        ul.appendChild(li);
+      });
+    }
+    inp.addEventListener("input", function () { bookWord = inp.value; paint(); });
+    paint(); box.appendChild(inp); box.appendChild(count); box.appendChild(ul);
   }
   function showWish() {
     var want = D.wish.filter(function (x) { return !x.got; }), got = D.wish.filter(function (x) { return x.got; });
@@ -836,7 +980,7 @@
   document.addEventListener("ezspace:lock", function () {
     flushLines();
     if (dlg) dlg.close();
-    D = null; pend = {}; late = false; sha = null; ops = []; pics = {}; state = ["", ""]; note = ""; statusEl = null; helpOpen = false;
+    D = null; pend = {}; late = false; sha = null; ops = []; pics = {}; state = ["", ""]; note = ""; statusEl = null; helpOpen = false; openBook = null; bookWord = "";
     box.textContent = ""; box.hidden = true; space.hidden = false;
   });
   paintWait();
