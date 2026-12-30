@@ -433,7 +433,25 @@
       var box = await sealJson(obj);
       return ghWrite(path, toB64(utf8(JSON.stringify(box))), sha || null);
     },
-    removeSealed: function (path) { return ghDelete(path); }
+    removeSealed: function (path) { return ghDelete(path); },
+    // 잠그지 않고 그대로 두는 작은 파일 (알림 설정)
+    readPlain: async function (path) {
+      var f = await ghReadText(path);
+      return f ? { sha: f.sha, data: JSON.parse(f.text) } : null;
+    },
+    writePlain: async function (path, obj) {
+      for (var n = 0; ; n++) {
+        var f = await ghReadText(path);
+        try { return await ghWrite(path, toB64(utf8(JSON.stringify(obj))), f && f.sha); }
+        catch (e) { if (e.message !== "conflict" || n > 2) throw e; }
+      }
+    },
+    remove: function (path) { return ghDelete(path); },
+    // 읽기만 할 수 있고 밖으로 꺼낼 수 없는 열쇠
+    readerKey: function () {
+      var s = readStore("session", "ezsci-gh");
+      return crypto.subtle.importKey("raw", fromB64(s.k), "AES-GCM", false, ["decrypt"]);
+    }
   };
 
   /* ---------- screens ---------- */

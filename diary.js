@@ -14,7 +14,7 @@
   // 일정의 k: "me"면 이지(분홍), 없으면 학교(노랑). s: 1이면 아이폰 캘린더로 이미 보낸 일정
   // 할 일의 in: 1이면 바로 위 큰 할 일에 딸린 작은 할 일. c: 1이면 작은 할 일을 숨긴 큰 할 일
   var D = null, sha = null;
-  var view = "month", day = today();
+  var view = /[?&]today/.test(location.search) ? "day" : "month", day = today();
   var last = null;                        // 저장소에 있는 것으로 아는 마지막 내용
   var layers = [];                        // 화면에 아직 안 섞은 다른 기기의 내용: { s: 갈라지기 전, r: 다른 기기가 저장한 것 }
   var dirty = {}, timer = null, saving = false, again = false, late = false;
@@ -615,6 +615,7 @@
     });
     bar.appendChild(sw);
     box.appendChild(bar);
+    if (window.EZNOTIFY) box.appendChild(window.EZNOTIFY.mount(bar, sw));   // 할 일 알림 (notify.js)
 
     // 다이어리 옆면처럼 달마다 붙은 색인
     var book = el("div", "dy-book");
@@ -1007,7 +1008,7 @@
     }
   }
   /* 새 버전이 올라오면 알려 주는 단추 (화면을 다시 볼 때와 1분마다 확인) */
-  var MINE = "1230091042", fresh = false;   // 이 파일의 버전 (올릴 때마다 sw.js와 함께 바뀝니다)
+  var MINE = "1230091342", fresh = false;   // 이 파일의 버전 (올릴 때마다 sw.js와 함께 바뀝니다)
   var sw = navigator.serviceWorker, hadOld = !!(sw && sw.controller);
   function idle() {
     return !Object.keys(dirty).length && !saving && !pop && !writing() && !box.querySelector(".dy-ask")

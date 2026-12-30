@@ -1,0 +1,26 @@
+# 업무 일지 알림: 15분마다 깨어나, 보낼 시간이 된 폰에 신호를 보냅니다.
+# 신호에는 할 일 내용이 없습니다. 내용은 폰이 스스로 업무 일지를 읽어서 보여 줍니다.
+name: diary reminder
+on:
+  schedule:
+    # 한국 시간 06:07 ~ 22:52 (UTC 21시 ~ 13시)
+    - cron: "7,22,37,52 21-23,0-13 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: diary-reminder
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools
+          persist-credentials: false
+      - run: node tools/remind.mjs
+        env:
+          PUSH_KEY: ${{ secrets.PUSH_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
