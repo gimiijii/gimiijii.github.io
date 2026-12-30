@@ -11,7 +11,7 @@
   var waitEl = document.getElementById("care-wait");
   var PATH = "data/care.json", WAIT = "ezsci-care-wait";
   var DAYS = ["일", "월", "화", "수", "목", "금", "토"];
-  var TABS = [["ex", "운동"], ["books", "책"], ["quotes", "문구 모아보기"], ["wish", "가지고 싶은 것"]];
+  var TABS = [["ex", "운동"], ["books", "책"], ["quotes", "문구 모아보기"], ["wish", "가지고 싶은 것"], ["ego", "나의 이기심"]];
 
   // { ex:[{id, at:"YYYY-MM-DDTHH:MM", nt:1(시각 없이 날짜만), kind, min, kcal, km, memo, src}], books:[...], wish:[...], gone:[지운 가져온 운동의 at] }
   // books 에는 두 가지가 있습니다. 책: {id, title, author, st:"now"|"done", date, star, memo, pic} / 독서기록: {id, day:"적은 날", book:책 id, page, quote:좋아하는 문구, memo:내 생각}
@@ -51,7 +51,7 @@
   function normalize(d) {
     d = d || {};
     function arr(x) { return Array.isArray(x) ? x : []; }
-    return Object.assign({}, d, { v: 1, ex: arr(d.ex), books: arr(d.books), wish: arr(d.wish), gone: arr(d.gone) });
+    return Object.assign({}, d, { v: 1, ex: arr(d.ex), books: arr(d.books), wish: arr(d.wish), ego: arr(d.ego), gone: arr(d.gone) });
   }
   // quiet: 일정표에 적는 중에는 화면을 새로 그리지 않아 글쓰기가 끊기지 않습니다
   function commit(fn, quiet) { fn(D); ops.push(fn); if (!quiet) render(); pump(); }
@@ -101,7 +101,7 @@
     statusEl.className = "dy-status" + (kind ? " " + kind : "");
     if (kind === "error") statusEl.appendChild(button("다시 저장", "btn ghost small", pump));
   }
-  function writing() { return Object.keys(pend).length > 0 || !!(document.activeElement && document.activeElement.closest && document.activeElement.closest(".cr-line, .cr-book")); }
+  function writing() { return Object.keys(pend).length > 0 || !!(document.activeElement && document.activeElement.closest && document.activeElement.closest(".cr-line, .cr-book, .cr-ego")); }
   function flushLines() { Object.keys(pend).forEach(function (k) { pend[k](); }); }
   document.addEventListener("focusout", function () { setTimeout(function () { if (late && D && !writing()) { late = false; render(); } }, 0); });
   document.addEventListener("visibilitychange", function () { if (document.hidden) flushLines(); });
@@ -474,7 +474,7 @@
     box.appendChild(bar);
     status(state[0], state[1]);
     if (note) { var n = el("p", "cr-note", note); n.setAttribute("role", "status"); box.appendChild(n); }
-    ({ ex: showEx, books: showBooks, quotes: showQuotes, wish: showWish })[tab]();
+    ({ ex: showEx, books: showBooks, quotes: showQuotes, wish: showWish, ego: showEgo })[tab]();
     paintNew();
   }
   function stat(label, value) { var d = el("div", "cr-stat"); d.appendChild(el("span", null, label)); d.appendChild(el("strong", null, value)); return d; }
@@ -894,6 +894,43 @@
     growArea(all);
     if (openBook.fresh) title.focus();
     if (openBook.rec) { var i = b.notes.findIndex(function (x) { return x.id === openBook.rec; }); delete openBook.rec; if (i >= 0) { var to = list.children[i]; to.classList.add("found"); setTimeout(function () { to.scrollIntoView({ block: "center" }); }, 0); } }
+  }
+
+  /* ---------- 나의 이기심: { id, day, text, memo }. 최근 날짜가 위로 쌓입니다 ---------- */
+  function showEgo() {
+    var wrap = el("div", "cr-qwrap cr-ego"), names = el("div", "cr-qhead"), ul = el("ul", "cr-quotes");
+    head("나의 이기심", "+ 추가", function () { row(null, true).start.focus(); });
+    names.setAttribute("aria-hidden", "true");
+    ["날짜", "나의 이기심", "내 생각"].forEach(function (t) { names.appendChild(el("span", null, t)); });
+    wrap.appendChild(names); wrap.appendChild(ul); box.appendChild(wrap);
+    function row(x, first) {
+      x = Object.assign({}, x || { day: iso(new Date()) });
+      var li = el("li"), sv = later(function () {
+        if (day.value) x.day = day.value;
+        if (text.value.trim()) x.text = text.value.trim(); else delete x.text;
+        if (memo.value.trim()) x.memo = memo.value.trim(); else delete x.memo;
+        if (!x.text && !x.memo) { if (x.id) { drop("ego", x, true); delete x.id; } return; }
+        if (!x.id) x.id = newId();
+        put("ego", Object.assign({}, x), true);
+      });
+      var day = el("input", "cr-date"); day.type = "date"; day.value = x.day; day.disabled = !canEdit(); day.setAttribute("aria-label", "날짜");
+      day.addEventListener("change", sv.soon);
+      var text = writeIn("textarea", "cr-quote", x.text, "나의 이기심", "나의 이기심", sv), memo = writeIn("textarea", "", x.memo, "내 생각", "내 생각", sv);
+      li.appendChild(day); li.appendChild(text); li.appendChild(memo);
+      if (canEdit()) {
+        var no = button("×", "dy-x", function () {
+          if ((text.value.trim() || memo.value.trim()) && !no.dataset.sure) { no.dataset.sure = "1"; no.textContent = "지울까요?"; setTimeout(function () { delete no.dataset.sure; no.textContent = "×"; }, 4000); return; }
+          sv.stop(); if (x.id) drop("ego", x, true); li.remove();
+        }, "이 줄 지우기");
+        li.appendChild(no);
+      }
+      if (first) ul.insertBefore(li, ul.firstChild); else ul.appendChild(li);
+      growArea(text); growArea(memo);
+      li.start = text; return li;
+    }
+    // 같은 날이면 나중에 적은 것이 위로 옵니다
+    D.ego.slice().reverse().sort(function (a, b) { return a.day < b.day ? 1 : a.day > b.day ? -1 : 0; }).forEach(function (x) { row(x); });
+    if (!D.ego.length && canEdit()) row(null);
   }
 
   /* ---------- 좋아하는 문구 모아보기: 키워드가 들어간 문구만 골라 봅니다 (띄어쓰기는 달라도 찾습니다) ---------- */
