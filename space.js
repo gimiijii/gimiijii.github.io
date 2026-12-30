@@ -447,6 +447,11 @@
       }
     },
     remove: function (path) { return ghDelete(path); },
+    // 폴더 안의 파일 이름들
+    list: async function (dir) {
+      var res = await ghFetch(ghUrl(dir) + "?ref=" + encodeURIComponent(GH.branch));
+      return res ? (await res.json()).map(function (f) { return f.name; }) : [];
+    },
     // 읽기만 할 수 있고 밖으로 꺼낼 수 없는 열쇠
     readerKey: function () {
       var s = readStore("session", "ezsci-gh");

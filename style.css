@@ -1208,3 +1208,61 @@ input[type="text"].cr-write.cr-btitle { font-size: 1.3rem; }
   .cr-ego input.cr-date { grid-column: 1 / -1; width: auto; justify-self: start; padding: 2px 4px; font-size: 0.85rem; }
   .cr-ego .dy-x { right: 2px; top: 4px; }
 }
+
+/* 예지의 일기장: 왼쪽은 달력, 오른쪽은 그날의 일기 */
+.jr-spread { grid-template-columns: minmax(0, 0.5fr) 30px minmax(0, 1fr); }
+.jr-left .dy-bar { justify-content: space-between; margin-bottom: 10px; }
+.jr-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; justify-items: center; }
+.jr-date { font: inherit; font-size: 0.92rem; line-height: 1; width: 100%; max-width: 42px; height: 38px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--ink); font-variant-numeric: tabular-nums; cursor: pointer; }
+.jr-date.sun { color: var(--danger); } .jr-date.sat { color: #2f6fb5; }
+.jr-date:hover { box-shadow: inset 0 0 0 1px var(--accent-line); }
+.jr-date.has { background: #ffe98a; color: #2b240c; font-weight: 700; }
+.jr-date.today { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; font-weight: 700; }
+.jr-date[aria-current] { box-shadow: inset 0 0 0 2px var(--accent-line); }
+.jr-month { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
+.jr-month p { margin: 0; }
+.jr-row { font: inherit; font-size: 0.92rem; color: var(--ink); width: 100%; display: flex; gap: 12px; padding: 7px 6px; border: 0; border-radius: 8px; background: none; text-align: left; cursor: pointer; }
+.jr-row:hover { background: var(--accent-soft); }
+.jr-row strong { flex: none; width: 52px; font-variant-numeric: tabular-nums; }
+.jr-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.jr-right { gap: 10px; }
+.jr-text { font: inherit; font-size: 1.02rem; letter-spacing: normal; color: var(--ink); width: 100%; margin: 0; padding: 0 6px; border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; resize: none; line-height: 34px; min-height: 340px; flex: 1 1 auto;
+  background: repeating-linear-gradient(transparent 0 33px, var(--line) 33px 34px) local; }
+.jr-text:focus { outline: none; border-top-color: var(--accent-line); }
+.jr-text:disabled { opacity: 1; -webkit-text-fill-color: currentColor; }
+.jr-text::placeholder { color: var(--muted); opacity: 0.7; }
+.jr-shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+.jr-shots[hidden] { display: none; }
+.jr-shot { position: relative; min-width: 0; }
+.jr-pic { display: block; width: 100%; padding: 0; border: 0; border-radius: 10px; overflow: hidden; background: var(--bg); cursor: zoom-in; }
+.jr-pic img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
+.jr-shot.big { grid-column: 1 / -1; }
+.jr-shot.big .jr-pic { cursor: zoom-out; }
+.jr-shot.big img { aspect-ratio: auto; object-fit: contain; max-height: 75vh; }
+.jr-shot-x { position: absolute; top: 6px; right: 6px; min-width: 32px; height: 32px; padding: 0 9px; font: inherit; font-weight: 600; line-height: 1; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); cursor: pointer; }
+.jr-shot-x[data-sure] { color: var(--danger); }
+.jr-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.jr-foot:empty, .jr-foot .dy-status:empty { display: none; }
+.jr-foot .danger { margin-left: auto; }
+.jr-all { max-width: 860px; }
+.jr-one { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 16px; padding: 16px 4px; border-top: 1px solid var(--line); align-items: start; }
+.jr-one .cr-from { margin: 0; font-size: 1rem; line-height: 1.75; }
+.jr-body p { margin: 0; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
+.jr-body mark { background: var(--sun); color: var(--on-sun); border-radius: 3px; }
+.jr-all > .cr-group { margin-top: 18px; }
+@media (prefers-color-scheme: dark) { .jr-date.sat { color: #8dbcf0; } .jr-date.has { background: #6b5710; color: #fff4c4; } }
+@media (min-width: 901px) {
+  .jr-spread { height: calc(100vh - 118px); min-height: 520px; }
+  .jr-spread .jr-text { min-height: 200px; }
+  .jr-shots { flex: 0 1 auto; max-height: 45%; overflow-y: auto; }
+}
+/* 핸드폰: 오늘 쓰는 쪽을 먼저, 달력은 아래에 */
+@media (max-width: 900px) {
+  .jr-left { order: 2; }
+  .jr-text { min-height: 45vh; overflow: hidden; }
+  .jr-date { height: 42px; }
+}
+@media (max-width: 600px) {
+  .jr-one { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .jr-head .btn { margin-left: auto; }
+}
