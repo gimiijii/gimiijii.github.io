@@ -1033,3 +1033,60 @@ footer.foot { max-width: 1120px; margin: 0 auto; padding: 0 20px 40px; color: va
 .nt-say.bad { color: var(--danger); }
 .nt-say:empty { display: none; }
 @media (max-width: 700px) { .nt-panel input { font-size: 16px; } }
+
+/* 자기관리 일정표: 한 주씩 넘기는 두 쪽 */
+.cr-pager .cr-right { align-items: center; }
+.cr-pager .dy-switch { margin-left: 0; }
+.cr-pager .dy-switch button { padding: 4px 14px; }
+.cr-day { padding: 8px 0 10px; border-top: 1px solid var(--line); }
+.cr-day:first-child { border-top: 0; padding-top: 0; }
+.cr-day-top { display: flex; align-items: center; justify-content: space-between; }
+.diary .cr-day h3 { margin: 0; font-size: 0.92rem; display: flex; align-items: center; gap: 6px; }
+.cr-day h3 .cr-num { font-size: 1.05rem; font-weight: 700; color: inherit; width: 30px; line-height: 30px; }
+.cr-day h3.sun { color: var(--danger); } .cr-day h3.sat { color: #2f6fb5; }
+.cr-day.today h3 .cr-num { background: var(--sun); color: var(--on-sun); border-radius: 999px; }
+.cr-add { font: inherit; font-size: 1.2rem; line-height: 1; width: 32px; height: 32px; border: 0; border-radius: 999px; background: none; color: var(--muted); cursor: pointer; }
+.cr-add:hover { background: var(--accent-soft); color: var(--ink); }
+.cr-lines { list-style: none; margin: 0; padding: 0; }
+.cr-line { display: flex; align-items: center; gap: 8px; min-height: 36px; border-bottom: 1px solid var(--line); }
+.cr-line:focus-within { background: var(--accent-soft); }
+.cr-line input[type="text"] { font: inherit; font-size: 0.95rem; letter-spacing: normal; min-width: 0; min-height: 0; height: 35px; padding: 0 6px; border: 0; border-radius: 0; background: none; color: var(--ink); box-shadow: none; }
+.cr-line input[type="text"]:focus { outline: none; }
+.cr-line input::placeholder { color: var(--muted); opacity: 0.55; }
+.cr-line input::-webkit-calendar-picker-indicator { display: none !important; }
+.cr-line .cr-name { flex: 1 1 0; width: 0; font-weight: 600; }
+.cr-line .cr-say { flex: 1.5 1 0; width: 0; }
+.cr-line .cr-min { flex: none; width: 48px; text-align: right; font-variant-numeric: tabular-nums; }
+.cr-unit, .cr-more { flex: none; color: var(--muted); font-size: 0.85rem; }
+.cr-line .cr-got { flex: none; font-size: 0.85rem; color: var(--muted); }
+.cr-line.filled .dy-x { visibility: visible; }
+.cr-week .dy-page { padding: 16px 20px; }
+button.cr-cell { font: inherit; text-align: left; color: var(--ink); background: none; border-width: 0 1px 1px 0; border-style: solid; border-color: var(--line); border-radius: 0; cursor: pointer; }
+button.cr-cell.did { background: var(--accent-soft); }
+button.cr-cell:hover { box-shadow: inset 0 0 0 2px var(--accent-line); }
+.cr-cell b { overflow: hidden; text-overflow: ellipsis; }
+.cr-said { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; font-size: 0.92rem; }
+.cr-said li { display: flex; gap: 8px; align-items: baseline; }
+.cr-said button { flex: none; font: inherit; font-size: 0.82rem; font-weight: 600; min-width: 42px; padding: 1px 4px; border: 0; border-radius: 6px; background: var(--accent-soft); color: var(--accent); cursor: pointer; }
+@media (prefers-reduced-motion: no-preference) {
+  .cr-week.next { animation: cr-next 0.28s ease-out; }
+  .cr-week.prev { animation: cr-prev 0.28s ease-out; }
+}
+@keyframes cr-next { from { transform: translateX(48px); opacity: 0; } }
+@keyframes cr-prev { from { transform: translateX(-48px); opacity: 0; } }
+@media (prefers-color-scheme: dark) { .cr-day h3.sat { color: #8dbcf0; } }
+@media (max-width: 900px) {
+  .diary.care { overflow-x: clip; }
+  .cr-week.dy-spread { display: flex; flex-direction: column; gap: 0; }
+  .cr-week .dy-rings { display: none; }
+  .cr-week.dy-spread > .dy-page:first-child { border-radius: 14px 14px 0 0; border-right: 1px solid var(--line); border-bottom: 0; padding-bottom: 0; }
+  .cr-week.dy-spread > .dy-page:last-child { border-radius: 0 0 14px 14px; border-left: 1px solid var(--line); border-top: 0; padding-top: 0; }
+  .cr-week.dy-spread > .dy-page:last-child .cr-day:first-child { border-top: 1px solid var(--line); padding-top: 8px; }
+}
+@media (max-width: 600px) {
+  .cr-line input[type="text"] { font-size: 16px; }
+  .cr-line.book { flex-wrap: wrap; gap: 0 6px; }
+  .cr-line.book .cr-name { order: 1; } .cr-line.book .cr-got { order: 2; } .cr-line.book .dy-x { order: 3; }
+  .cr-line.book .cr-say { order: 4; flex: 1 0 100%; }
+  .cr-pager .dy-title { margin: 0 2px; font-size: 1.15rem; }
+}
