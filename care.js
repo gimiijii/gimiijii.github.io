@@ -6,6 +6,7 @@
   "use strict";
   var box = document.getElementById("care");
   if (!box) return;
+  var MINE = ((document.currentScript && document.currentScript.src || "").match(/[?&]v=(\d+)/) || [])[1];   // 이 파일의 버전
   var space = document.getElementById("space");
   var waitEl = document.getElementById("care-wait");
   var PATH = "data/care.json", WAIT = "ezsci-care-wait";
@@ -474,6 +475,7 @@
     status(state[0], state[1]);
     if (note) { var n = el("p", "cr-note", note); n.setAttribute("role", "status"); box.appendChild(n); }
     ({ ex: showEx, books: showBooks, wish: showWish })[tab]();
+    paintNew();
   }
   function stat(label, value) { var d = el("div", "cr-stat"); d.appendChild(el("span", null, label)); d.appendChild(el("strong", null, value)); return d; }
   // 넘기는 단추와 주별·월별 같은 보기 단추가 있는 줄
@@ -962,6 +964,57 @@
     }, true);
   });
 
+  /* ---------- 새 버전이 올라오면 저절로 바꾸기: 쓰는 중이면 단추로 알리고, 보던 화면으로 돌아옵니다 ---------- */
+  var BACK = "cr-back", DONE = "cr-swap", newer = "";
+  function sess(k, v) { try { if (v === undefined) return sessionStorage.getItem(k); if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) {} return null; }
+  function idle() {
+    var a = document.activeElement;
+    return !ops.length && !pumping && !dlg && !writing() && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))
+      && !document.querySelector(".modal") && !Array.prototype.some.call(document.querySelectorAll("#space input"), function (i) { return i.value; });
+  }
+  function reloadNew() {
+    sess(DONE, newer);
+    if (D) sess(BACK, JSON.stringify({ tab: tab, month: month, week: week, exView: exView, bookView: bookView, bookWord: bookWord, openBook: openBook && openBook.id ? { id: openBook.id } : null, y: window.scrollY }));
+    location.reload();
+  }
+  function paintNew() {
+    var bar = box.querySelector(".cr-bar");
+    if (!newer || !bar || bar.querySelector(".cr-new")) return;
+    bar.appendChild(button("새 버전이 나왔어요 · 새로고침", "btn small cr-new", async function () {
+      flushLines();
+      for (var i = 0; (ops.length || pumping) && i < 100; i++) await new Promise(function (ok) { setTimeout(ok, 100); });
+      if (!ops.length) reloadNew();
+    }));
+  }
+  async function lookForNew() {
+    if (document.hidden || !MINE) return;
+    try {
+      if (!newer) {
+        var v = ((await (await fetch("sw.js", { cache: "no-store" })).text()).match(/var V = "(\d+)"/) || [])[1];
+        if (!v || Number(v) <= Number(MINE)) return;
+        // 새 화면을 먼저 받아 두어, 인터넷이 느려도 새로고침하면 새것이 나오게 합니다
+        var page = await fetch("care.html?v=" + v, { cache: "no-store" });
+        if (!page.ok) return;
+        var text = await page.clone().text();
+        if (text.indexOf("care.js?v=" + v) < 0) return;
+        if (window.caches) await (await caches.open("ezsci-shell")).put(location.pathname, new Response(text, { headers: { "Content-Type": "text/html; charset=utf-8" } }));
+        newer = v;
+        if (navigator.serviceWorker) navigator.serviceWorker.getRegistration().then(function (g) { if (g) g.update(); }).catch(function () {});
+      }
+      if (idle() && sess(DONE) !== newer) reloadNew(); else paintNew();
+    } catch (e) {}
+  }
+  function comeBack() {
+    var b = null; try { b = JSON.parse(sess(BACK) || "null"); } catch (e) {}
+    sess(BACK, null);
+    if (!b) return;
+    tab = b.tab; month = b.month; week = b.week; exView = b.exView; bookView = b.bookView; bookWord = b.bookWord || ""; openBook = b.openBook;
+    render(); window.scrollTo(0, b.y || 0);
+  }
+  setTimeout(lookForNew, 1500);
+  setInterval(lookForNew, 60000);
+  document.addEventListener("visibilitychange", lookForNew);
+
   /* ---------- 열고 닫기 ---------- */
   document.addEventListener("ezspace:open", async function () {
     if (!window.EZSPACE || !window.EZSPACE.opened()) return;
@@ -973,6 +1026,7 @@
       sha = f ? f.sha : null;
       D = normalize(f && f.data);
       render();
+      comeBack();
       takeWaiting();
     } catch (e) {
       box.textContent = "";
