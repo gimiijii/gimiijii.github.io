@@ -1157,3 +1157,21 @@ input[type="text"].cr-write.cr-btitle { font-size: 1.3rem; }
   .cr-about .cr-photo .cr-pic { max-height: 150px; }
   .cr-book.dy-spread > .dy-page { padding: 18px 16px; }
 }
+/* 독서기록: 쪽수 · 문구 · 생각을 가로로 나란히 */
+.cr-book.dy-spread { grid-template-columns: minmax(0, 0.42fr) 30px minmax(0, 1fr); }
+.cr-cols, .cr-record { display: grid; grid-template-columns: 60px minmax(0, 1fr) minmax(0, 1fr); column-gap: 14px; padding-right: 34px; }
+.cr-cols { margin-top: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--accent-line); font-size: 0.88rem; font-weight: 600; color: var(--muted); }
+.cr-cols span { padding-left: 4px; }
+.cr-record { padding-top: 8px; padding-bottom: 8px; align-items: start; }
+.cr-record + .cr-record { border-top: 1px solid var(--line); }
+.cr-record .cr-write, .cr-record input[type="text"].cr-write { border-bottom-color: transparent; }
+.cr-record .cr-write:focus, .cr-record input[type="text"].cr-write:focus { border-bottom-color: var(--accent-line); }
+.cr-rtop { flex-direction: column; align-items: flex-start; gap: 0; }
+.cr-rtop .cr-sub { margin: 0; padding-left: 4px; font-size: 0.8rem; }
+.cr-write.cr-page { width: 100%; text-align: left; }
+.cr-record > .dy-x { top: 8px; background: var(--surface); }
+@media (max-width: 1300px) and (min-width: 901px) { .cr-book.dy-spread { grid-template-columns: minmax(0, 0.55fr) 30px minmax(0, 1fr); } }
+@media (max-width: 600px) {
+  .cr-cols, .cr-record { grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1fr); column-gap: 8px; padding-right: 24px; }
+  .cr-record > .dy-x { min-width: 22px; width: 22px; } .cr-record > .dy-x[data-sure] { width: auto; }
+}

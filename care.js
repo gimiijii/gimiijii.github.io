@@ -857,7 +857,9 @@
 
     var head = el("div", "cr-day-top"), list = el("ul", "cr-records");
     head.appendChild(el("h3", null, "독서기록"));
-    right.appendChild(head); right.appendChild(list);
+    var cols = el("div", "cr-cols"); cols.setAttribute("aria-hidden", "true");
+    ["쪽수", "좋아하는 문구", "내 생각"].forEach(function (t) { cols.appendChild(el("span", null, t)); });
+    right.appendChild(head); right.appendChild(cols); right.appendChild(list);
     function record(x, first) {
       x = Object.assign({}, x || { day: iso(new Date()) });
       var li = el("li", "cr-record"), sv = later(function () {
@@ -868,11 +870,11 @@
         x.book = c.id; delete x.title; delete x.end;
         put("books", Object.assign({}, x), true);
       }), f = {};
-      var top = el("div", "cr-rtop"), when = el("span", "cr-sub", dateText(x.day));
-      f.page = writeIn("input", "cr-page", x.page, "쪽수", "쪽수", sv); f.page.inputMode = "numeric";
-      f.quote = writeIn("textarea", "cr-quote", x.quote, "좋아하는 문구", "좋아하는 문구", sv);
-      f.memo = writeIn("textarea", "", x.memo, "그에 대한 내 생각", "그에 대한 내 생각", sv);
-      top.appendChild(f.page); top.appendChild(el("span", "cr-unit", "쪽")); top.appendChild(when); when.hidden = !x.id;
+      var top = el("div", "cr-rtop"), when = el("span", "cr-sub", +x.day.slice(5, 7) + "/" + +x.day.slice(8));
+      f.page = writeIn("input", "cr-page", x.page, "쪽", "쪽수", sv); f.page.inputMode = "numeric";
+      f.quote = writeIn("textarea", "cr-quote", x.quote, "문구", "좋아하는 문구", sv);
+      f.memo = writeIn("textarea", "", x.memo, "생각", "그에 대한 내 생각", sv);
+      top.appendChild(f.page); top.appendChild(when); when.hidden = !x.id;
       f.page.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); f.quote.focus(); } });
       li.appendChild(top); li.appendChild(f.quote); li.appendChild(f.memo);
       if (canEdit()) {   // 지우기 단추는 맨 뒤에 두어, Tab으로 쪽수 → 문구 → 생각 순서로 갑니다
